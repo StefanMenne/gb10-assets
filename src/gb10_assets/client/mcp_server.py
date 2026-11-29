@@ -233,7 +233,8 @@ def build(adapter: Adapter | None = None) -> MCPServer:
     ) -> dict:
         """Create sound effects and ambience from text with MOSS-SoundEffect v2.0: impacts, footsteps, UI sounds,
         machines, animals, weather, room tones (for speech use speak). Outputs sound_<NN>_<seed>.wav (48 kHz mono)
-        in the order of prompts. Every clip takes ~40 s whatever its length, so group sounds in one job.
+        in the order of prompts. Every clip takes ~40 s whatever its length, so group sounds in one job. For short
+        one-shots (steps, hits, clicks) ask for a 20-30 s series with pauses and split it (sounds skill).
         Returns a job_id; fetch with fetch_result."""
         params = {"prompts": prompts, "duration_s": duration_s, "count": count, "seed": seed, "normalize": normalize}
         return submitted(adapter.client.submit("moss-sfx", params))

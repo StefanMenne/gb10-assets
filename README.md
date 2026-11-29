@@ -231,7 +231,7 @@ curl -s -H "$H" -o fox.png "$GB10_ASSETS_URL/jobs/<id>/files/<output-name>.png"
 ### Claude Code plugin
 
 The plugin gives Claude Code all tools as MCP tools (`generate_image`, `image_to_3d`, `blender`, ...) plus skills
-for animated 3D game figures, 2D sprite animations, voice lines and troubleshooting. It needs only
+for animated 3D game figures, 2D sprite animations, voice lines, sound effects and troubleshooting. It needs only
 [uv](https://docs.astral.sh/uv/); the MCP server is started with `uvx` from this repo, so the client installation
 above is optional. In Claude Code:
 
