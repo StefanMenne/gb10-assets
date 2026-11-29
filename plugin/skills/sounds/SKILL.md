@@ -44,10 +44,12 @@ grey band all over the spectrogram has background noise: `split` also prints the
 ## One-shots: split
 
 ```
-uv run sounds.py split sound_01_*.wav --out steps/ [--peak -1]
+uv run sounds.py split sound_01_*.wav --out steps/ --name step [--peak -1]
 ```
 
-writes `steps/<name>_<NN>.wav`, one file per event with short fades, and prints start, length and peak of each.
+writes `steps/step_01.wav`, `step_02.wav` ... (numbered through all input files; without `--name`
+`<file>_<NN>.wav`), one file per event with short fades, and prints start, length and peak of each: drop
+outliers such as much quieter events.
 Without `--peak` the events keep their levels relative to each other (a soft and a hard step), with `--peak -1`
 all are equally loud. If two events are merged (flagged LONG) raise `--release` (e.g. -40); if one event is
 cut into two, raise `--min-sep` (default 0.15 s: an armored step has a heel and a clank). Very short clicks are
@@ -63,17 +65,19 @@ uv run sounds.py loop sound_02_1.wav --out wheels_loop.wav --start 2 --length 8 
 ```
 
 takes `--length` seconds from `--start` (skip the first seconds: clips fade in and out) and crossfades its end
-into its beginning, so it repeats without a click. It prints the level spread: above ~12 dB the sound is not
-steady and the loop may pulse; take another part (`--start`) or another seed. Longer loops (10-20 s) repeat
-less noticeably.
+into its beginning, so it repeats without a click. It prints the level spread over 0.5 s blocks and warns
+above 5 dB: then the loudness rises and falls and the loop may pulse; take another part (`--start`), a longer
+`--length` or another seed. The grain of rattling or crackling does not count. Longer loops (10-20 s) repeat
+less noticeably. Export loops as OGG or Opus, never MP3 (see below).
 
 ## Trim and export
 
 - `uv run sounds.py trim FILE... --out DIR` cuts silence at the start and end (`--threshold -50` dB).
 - `uv run sounds.py encode FILE... --out DIR --format ogg` compresses, always as the **last** step (never cut
-  or loop a compressed file): `ogg` (Vorbis) for Godot, Unity and other engines, `mp3` for the browser, `opus`
-  the smallest (48 kHz only), `flac` lossless. `--rate 44100` resamples, `--quality` 0-1 (default 0.6). An 8 s
-  loop shrinks from 750 KB to about 120 KB as OGG or MP3.
+  or loop a compressed file): `ogg` (Vorbis) for Godot, Unity and other engines, `opus` the smallest (48 kHz
+  only), `flac` lossless, `mp3` only for one-shots: MP3 (like AAC/M4A) adds silence at the start and end, so
+  an MP3 loop has an audible gap; OGG and Opus store the exact length. `--rate 44100` resamples, `--quality`
+  0-1 (default 0.6). An 8 s loop shrinks from 750 KB to about 120 KB as OGG.
 
 `generate_sound` normalizes every clip, so ambience is as loud as a hit; set the levels in the game. With
 `normalize=False` a clip keeps the model's level (only clips above full scale are scaled down).

@@ -69,3 +69,22 @@ def test_silence_bounds(sounds):
     assert s * sounds.HOP == pytest.approx(2.0, abs=0.03)
     assert 2.3 < e * sounds.HOP < 3.2  # the decay down to -50 dB, not the whole second of the burst buffer
     assert sounds.silence_bounds(np.full(100, -120.0), -50) is None
+
+
+def test_level_spread_ignores_rattle_but_not_pulsing(sounds):
+    t = np.arange(8 * SR) / SR
+    rng = np.random.default_rng(0)
+    rattle = rng.standard_normal(len(t)) * (0.2 + np.exp(-((t * 12) % 1) * 20))  # 12 clacks/s at an even level
+    pulse = rng.standard_normal(len(t)) * 10 ** (6 * np.sin(2 * np.pi * t) / 20)  # +-6 dB once per second
+    assert sounds.level_spread(rattle, SR) < 1 < sounds.PULSE_DB < sounds.level_spread(pulse, SR)
+
+
+def test_split_name_numbers_through_all_files(sounds, monkeypatch, capsys):
+    takes = {"a.wav": bursts([0.5, 1.5], length=3.0), "b.wav": bursts([0.5, 1.2, 2.0], length=3.0, seed=1)}
+    written = []
+    monkeypatch.setattr(sounds, "read", lambda f: (takes[f], SR))
+    monkeypatch.setattr(sounds, "write", lambda path, x, sr: written.append(path.name))
+    sounds.main(["split", "a.wav", "b.wav", "--out", "out", "--name", "klack"])
+    assert written == [f"klack_{k:02d}.wav" for k in range(1, 6)]
+    sounds.main(["split", "a.wav", "--out", "out"])
+    assert written[5:] == ["a_01.wav", "a_02.wav"]

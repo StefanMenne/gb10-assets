@@ -13,16 +13,21 @@ loudest 20 ms of the file, so they do not depend on how loud the clip is.
           [--threshold -24 --release -50]     WAV per event: an event starts where the envelope rises above
           [--min-sep 0.15 --min-len 0.01]     --threshold and ends where it falls below --release (both kept
           [--max-len 2 --pre 0.005]           above the noise floor); an onset closer than --min-sep to the
-          [--peak -1]                         previous one joins it. Prints start, length and peak of each event
-                                              and flags events longer than --max-len (probably two merged)
+          [--peak -1] [--name NAME]           previous one joins it. Prints start, length and peak of each event
+                                              and flags events longer than --max-len (probably two merged).
+                                              Outputs <file>_<NN>.wav, with --name NAME_<NN>.wav numbered
+                                              through all input files
     trim FILE... --out DIR [--threshold -50 --pad 0.02]   cut silence at the start and end
     loop FILE --out OUT.wav [--start 1 --length 8 --crossfade 1]   seamless loop: --length seconds from --start,
-                                              its end crossfaded into its beginning (equal power)
+                                              its end crossfaded into its beginning (equal power); warns when
+                                              its level rises and falls over the loop (pulsing)
     encode FILE... --out DIR --format ogg|opus|mp3|flac [--rate 44100] [--quality 0.6]
                                               compress as the last step: ogg (Vorbis) for game engines such as
-                                              Godot, mp3 for the browser, opus (48 kHz only) smallest, flac lossless
+                                              Godot and for loops, mp3 for one-shots in the browser, opus (48 kHz
+                                              only) smallest, flac lossless. MP3 adds silence at the start and end
+                                              (encoder delay and padding), so an MP3 loop has an audible gap
 
-Every command writes new files and keeps the input. Outputs of split are <name>_<NN>.wav in time order.
+Every command writes new files and keeps the input. Outputs of split are in time order.
 """
 from __future__ import annotations
 
@@ -36,6 +41,8 @@ HOP = 0.005    # s, envelope step
 WIN = 0.020    # s, envelope window
 FADE_IN = 0.002
 FADE_OUT = 0.010
+PULSE_WINDOW = 0.5  # s, blocks for the level spread of a loop
+PULSE_DB = 5.0      # level spread above which a loop pulses
 
 
 def envelope_db(x: np.ndarray, sr: int) -> np.ndarray:
@@ -140,6 +147,7 @@ def peak_dbfs(x: np.ndarray) -> float:
 
 
 def cmd_split(a) -> None:
+    n = 0
     for f in a.files:
         x, sr = read(f)
         env = envelope_db(x, sr)
@@ -149,7 +157,8 @@ def cmd_split(a) -> None:
         for k, (s, e) in enumerate(found, 1):
             seg = x[max(0, s * hop - int(a.pre * sr)):min(len(x), e * hop + int(WIN / 2 * sr))]
             seg = to_peak(fade(seg, sr), a.peak)
-            out = Path(a.out) / f"{Path(f).stem}_{k:02d}.wav"
+            n += 1
+            out = Path(a.out) / (f"{a.name}_{n:02d}.wav" if a.name else f"{Path(f).stem}_{k:02d}.wav")
             write(out, seg, sr)
             flag = "  LONG: two events merged? raise --release" if len(seg) / sr > a.max_len else ""
             print(f"  {out.name}  start {s * HOP:6.2f} s  length {len(seg) / sr:5.2f} s  "
@@ -172,15 +181,27 @@ def cmd_trim(a) -> None:
         print(f"{out}: {s / sr:.2f}-{e / sr:.2f} s of {len(x) / sr:.2f} s")
 
 
+def level_spread(x: np.ndarray, sr: int, window: float = PULSE_WINDOW) -> float:
+    """dB between the 10 % and 90 % quantiles of the level over `window` blocks: how much the loudness rises and
+    falls. Long blocks ignore the grain of rattling or crackling (many short peaks at an even level)."""
+    n = int(window * sr)
+    blocks = x[:len(x) // n * n].astype(np.float64).reshape(-1, n)
+    if len(blocks) < 2:
+        return 0.0
+    db = 10 * np.log10((blocks ** 2).mean(axis=1) + 1e-12)
+    return float(np.percentile(db, 90) - np.percentile(db, 10))
+
+
 def cmd_loop(a) -> None:
     x, sr = read(a.file)
     y = make_loop(x, sr, a.start, a.length, a.crossfade)
     write(Path(a.out), y, sr)
-    env = envelope_db(y, sr)
-    q = env[env > -60]
-    spread = float(np.percentile(q, 90) - np.percentile(q, 10)) if len(q) else 0.0
+    spread = level_spread(y, sr)
+    warn = (f"  PULSING: above {PULSE_DB:.0f} dB the loudness rises and falls, the loop may pulse audibly; try "
+            "another --start, a longer --length or another seed") if spread > PULSE_DB else ""
     print(f"{a.out}: {len(y) / sr:.2f} s loop, peak {peak_dbfs(y):.1f} dBFS, level spread {spread:.1f} dB "
-          "(10-90 %; above ~12 dB the sound is not steady and the loop may pulse audibly)")
+          f"over {PULSE_WINDOW} s blocks{warn}")
+    print("  export loops as ogg or opus: MP3 adds silence at the start and end, an audible gap in a loop")
 
 
 def cmd_encode(a) -> None:
@@ -206,6 +227,8 @@ def cmd_encode(a) -> None:
         kw = {} if a.format == "flac" else {"compression_level": 1 - a.quality}
         sf.write(str(out), np.clip(x, -1, 1), rate, format=fmt, subtype=subtype, **kw)
         print(f"{out}: {out.stat().st_size / 1024:.0f} KB ({Path(f).stat().st_size / 1024:.0f} KB before)")
+    if a.format == "mp3":
+        print("note: MP3 adds silence at the start and end (encoder delay and padding); for loops use ogg or opus")
 
 
 def cmd_view(a) -> None:
@@ -273,6 +296,7 @@ def main(argv: list[str] | None = None) -> None:
     q.add_argument("--max-len", type=float, default=2.0, help="s; longer events are flagged")
     q.add_argument("--pre", type=float, default=0.005, help="s kept before the onset")
     q.add_argument("--peak", type=float, help="normalize every event to this peak in dBFS, e.g. -1")
+    q.add_argument("--name", help="output names NAME_01.wav, NAME_02.wav ... through all input files")
     q = sub.add_parser("trim")
     q.add_argument("files", nargs="+")
     q.add_argument("--out", required=True)
