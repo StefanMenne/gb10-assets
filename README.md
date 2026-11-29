@@ -1,7 +1,7 @@
 # gb10-assets
 
-Self-hosted generative asset pipeline (image, 3D, video, speech, music) for NVIDIA DGX Spark, ASUS Ascent GX10
-and other GB10 systems.
+Self-hosted generative asset pipeline (image, 3D, video, speech, sound effects, music) for NVIDIA DGX Spark,
+ASUS Ascent GX10 and other GB10 systems.
 
 ## Description
 
@@ -28,6 +28,7 @@ The server's [dashboard](#dashboard) shows GPU, memory and tool state and an eve
 | `qwen-image-edit` | [Qwen-Image-Edit-2511](https://huggingface.co/Qwen/Qwen-Image-Edit-2511) with the 4-step [Lightning LoRA](https://huggingface.co/lightx2v/Qwen-Image-Edit-2511-Lightning) | edit 1-3 images with an instruction | Apache-2.0 | ~59 GB | `gb10-assets edit` |
 | `qwen-tts` | [Qwen3-TTS 1.7B VoiceDesign](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign) and [Base](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base) | speech with a voice designed from a description or cloned from a recording; de, en, es, fr, it, ja, ko, pt, ru, zh | Apache-2.0 | ~9 GB | `gb10-assets voice`, `speak` |
 | `confucius-tts` | [Confucius4-TTS](https://huggingface.co/netease-youdao/Confucius4-TTS) | cross-lingual voice cloning (e.g. a German voice speaking Thai); 14 languages incl. th, vi, id, ms | Apache-2.0 | ~6 GB | `gb10-assets speak-multilingual` |
+| `moss-sfx` | [MOSS-SoundEffect v2.0](https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0) | sound effects and ambience from an English or Chinese prompt, 48 kHz mono, up to 30 s; every clip takes ~37 s, whatever its length | Apache-2.0 | ~11 GB | `gb10-assets sfx` |
 | `ltx-video` | [LTX-2.5](https://huggingface.co/Lightricks/LTX-2.5) 22B distilled, NVFP4 | video with sound from text or keyframe images, video for an audio track, motion from a control video (depth, edges, pose; Union Control IC-LoRA), retake of a time range | [LTX-2.x Community](https://github.com/Lightricks/LTX-2/blob/main/LICENSE-2_x)¹ | ~50 GB | `gb10-assets video`, `audio-to-video`, `control-video`, `retake` |
 | `pixal3d` | [Pixal3D](https://huggingface.co/Comfy-Org/Pixal3D) (on TRELLIS.2), run by [ComfyUI](https://github.com/Comfy-Org/ComfyUI) with Comfy-Org's template "Pixal3D & TRELLIS.2: Image to Model" | one image to a textured 3D model: GLB with PBR maps (base color, metallic, roughness, normal, occlusion); `--model trellis2`: the template's TRELLIS.2 path | MIT² | ~13 GB | `gb10-assets 3d` |
 | `retexture` | [Qwen-Image-2512](https://huggingface.co/Qwen/Qwen-Image-2512) with the [Fun ControlNet Union](https://huggingface.co/alibaba-pai/Qwen-Image-2512-Fun-Controlnet-Union) (depth) and [SeedVR2 3B](https://huggingface.co/ByteDance-Seed/SeedVR2-3B), run by [ComfyUI](https://github.com/Comfy-Org/ComfyUI); Blender for the geometry | a new texture for a GLB from a prompt, on its own UVs: the views around the model are painted one after another, each inpainting only what the earlier ones have not seen, delit and baked; mesh, normal map and rig stay | Apache-2.0 | ~69 GB⁴ | `gb10-assets retexture` |
@@ -195,6 +196,7 @@ gb10-assets edit "the cat from image 1 sits on the sofa from image 2" -i cat.png
 gb10-assets voice "warm female voice, about 40, calm, slow pace" "Hallo, schön dass du da bist." -l de -o ~/gb10-voices
 gb10-assets speak "Willkommen im Spiel!" "Bis bald." -r voice.wav -T voice.txt -l de -o ~/gb10-voices  # cloned voice
 gb10-assets speak-multilingual "สวัสดีครับ ยินดีต้อนรับ" -r voice.wav -l th -o ~/gb10-voices      # German voice, Thai text
+gb10-assets sfx "a heavy wooden door creaks open, then slams shut" "rain on a tin roof" -d 5 -o ~/gb10-sfx
 gb10-assets video "a red fox trots through deep snow, the camera follows it, wind howls" -o ~/gb10-videos
 gb10-assets video "the knight turns and walks away" -i knight.png -d 6 -o ~/gb10-videos         # image to video
 gb10-assets video "the flower blooms" -i bud.png -i bloom.png -d 4 -o ~/gb10-videos              # first + last frame

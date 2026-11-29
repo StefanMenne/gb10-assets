@@ -185,7 +185,8 @@ def test_mcp_speech_tools(client, tmp_path):
     server = mcp_server.build(mcp_server.Adapter(client))
     calls = [("design_voice", {"voice_description": "warm", "text": "Hallo", "language": "de"}, "qwen-tts"),
              ("speak", {"texts": ["a", "b"], "reference_audio": str(ref), "reference_text": "Hallo"}, "qwen-tts"),
-             ("speak_multilingual", {"texts": ["x"], "language": "th", "reference_audio": str(ref)}, "confucius-tts")]
+             ("speak_multilingual", {"texts": ["x"], "language": "th", "reference_audio": str(ref)}, "confucius-tts"),
+             ("generate_sound", {"prompts": ["a door slams", "rain on a tin roof"], "duration_s": 3}, "moss-sfx")]
     for name, args, tool in calls:
         sub = json.loads(call(server, name, args).content[0].text)
         info = client.wait(sub["job_id"], 5)

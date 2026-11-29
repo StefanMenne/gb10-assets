@@ -10,6 +10,7 @@ from gb10_assets.shared.schemas import (
     BlenderScript,
     EditImage,
     GenerateImage,
+    GenerateSound,
     GenerateVideo,
     ImageTo3D,
     JobState,
@@ -95,6 +96,15 @@ def test_speak_multilingual():
                    {"texts": ["x"], "language": "auto", "reference_audio": "a.wav"}):
         with pytest.raises(ValidationError):
             SpeakMultilingual.model_validate(params)
+
+
+def test_generate_sound():
+    req = GenerateSound(prompts=["a door slams"], duration_s=2.5)
+    assert req.input_files() == [] and req.normalize and REQUESTS["moss-sfx"] is GenerateSound
+    for params in ({"prompts": []}, {"prompts": [""]}, {"prompts": ["x"], "duration_s": 31},
+                   {"prompts": ["x"], "duration_s": 0.2}, {"prompts": ["x"], "count": 17}):
+        with pytest.raises(ValidationError):
+            GenerateSound.model_validate(params)
 
 
 def test_video_modes():

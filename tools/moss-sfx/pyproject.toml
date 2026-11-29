@@ -1,0 +1,28 @@
+[project]
+name = "gb10-tool-moss-sfx"
+version = "0.1.0"
+description = "MOSS-SoundEffect v2.0 worker (text to sound effects) for gb10-assets"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    # the versions upstream pins (torch 2.9.0, numpy 1.26.4, transformers 4.57.1, ...), torch as the CUDA 13 build
+    "torch==2.9.0",
+    "torchaudio==2.9.0",
+    # not on PyPI: the moss_soundeffect_v2 directory of a pinned GitHub archive (no git needed in the image)
+    "moss-soundeffect-v2",
+    "soundfile>=0.13",
+]
+
+[tool.uv]
+package = false
+# GB10 only: aarch64, CUDA 13
+environments = ["sys_platform == 'linux' and platform_machine == 'aarch64'"]
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu130" }
+torchaudio = { index = "pytorch-cu130" }
+moss-soundeffect-v2 = { url = "https://github.com/OpenMOSS/MOSS-TTS/archive/6d24d68d3cb785c9ce8b627e18e1ae83c162c7f0.tar.gz", subdirectory = "moss_soundeffect_v2" }
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true

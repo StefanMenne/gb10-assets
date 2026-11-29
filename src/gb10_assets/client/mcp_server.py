@@ -221,6 +221,24 @@ def build(adapter: Adapter | None = None) -> MCPServer:
         return submitted(adapter.client.submit("confucius-tts", params))
 
     @tool()
+    def generate_sound(
+        prompts: Annotated[list[str], Field(description=(
+            "English descriptions of the sounds, one wav per prompt (max 64), e.g. 'heavy wooden door creaks open "
+            "slowly, then slams shut', 'forest ambience at dawn, birds, light wind'"))],
+        duration_s: Annotated[float, Field(description="Length of every clip in seconds (0.5-30)")] = 10.0,
+        count: Annotated[int, Field(description="Variants per prompt (1-16)")] = 1,
+        seed: Annotated[int | None, Field(description="Start seed; variants use seed..seed+count-1")] = None,
+        normalize: Annotated[bool, Field(description=(
+            "Scale every clip to a peak of -1 dBFS; False keeps the model's level (quiet ambience stays quiet)"))] = True,
+    ) -> dict:
+        """Create sound effects and ambience from text with MOSS-SoundEffect v2.0: impacts, footsteps, UI sounds,
+        machines, animals, weather, room tones (for speech use speak). Outputs sound_<NN>_<seed>.wav (48 kHz mono)
+        in the order of prompts. Every clip takes ~40 s whatever its length, so group sounds in one job.
+        Returns a job_id; fetch with fetch_result."""
+        params = {"prompts": prompts, "duration_s": duration_s, "count": count, "seed": seed, "normalize": normalize}
+        return submitted(adapter.client.submit("moss-sfx", params))
+
+    @tool()
     def generate_video(
         prompt: Annotated[str, Field(description=(
             "English prompt in flowing sentences: subject, action, camera movement, lighting, sound and spoken "

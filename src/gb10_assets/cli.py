@@ -8,6 +8,7 @@
     gb10-assets voice "description" "text" -o DIR [-l de] [-n 4] [--seed 1]
     gb10-assets speak "text" ["text" ...] -r ref.wav [-t "transcript" | -T ref.txt] -o DIR [-l de]
     gb10-assets speak-multilingual "text" ["text" ...] -r ref.wav -l th -o DIR
+    gb10-assets sfx "prompt" ["prompt" ...] -o DIR [-d 10] [-n 2] [--seed 1] [--no-normalize]
     gb10-assets video "prompt" -o DIR [-i first.png [-i last.png]] [-d 5] [-W 1536 -H 1024] [--fps 24] [-n 2] [--frames]
     gb10-assets audio-to-video "prompt" -a song.wav -o DIR [-i first.png] [-d 10]
     gb10-assets control-video "prompt" -c depth.mp4 -o DIR [-i first.png] [-s 0.8] [-n 2] [--frames]
@@ -116,6 +117,13 @@ def main(argv: list[str] | None = None) -> None:
     sm.add_argument("-r", "--ref", required=True, help="reference recording of the voice, any language")
     sm.add_argument("-l", "--language", required=True)
     sm.add_argument("--seed", type=int)
+
+    sx = sub.add_parser("sfx", parents=[gen], help="sound effects and ambience from text (MOSS-SoundEffect v2.0)")
+    sx.add_argument("prompts", nargs="+", help="English or Chinese description, one WAV per prompt")
+    sx.add_argument("-d", "--duration", type=float, default=10.0, help="seconds per clip (0.5-30)")
+    sx.add_argument("-n", "--count", type=int, default=1, help="variants per prompt")
+    sx.add_argument("--seed", type=int)
+    sx.add_argument("--no-normalize", action="store_true", help="keep the model's level (default: peak -1 dBFS)")
 
     vi = sub.add_parser("video", parents=[gen], help="text/images to video with sound (LTX-2.5)")
     vi.add_argument("prompt")
@@ -266,6 +274,9 @@ def main(argv: list[str] | None = None) -> None:
         elif a.cmd == "speak-multilingual":
             _submit_and_fetch(a, "confucius-tts", {"texts": a.texts, "reference_audio": a.ref,
                                                    "language": a.language, "seed": a.seed})
+        elif a.cmd == "sfx":
+            _submit_and_fetch(a, "moss-sfx", {"prompts": a.prompts, "duration_s": a.duration,
+                                              "normalize": not a.no_normalize, "count": a.count, "seed": a.seed})
         elif a.cmd == "video":
             _submit_and_fetch(a, "ltx-video", {"prompt": a.prompt, "images": a.image, "duration_s": a.duration,
                                                "width": a.width, "height": a.height, "fps": a.fps,

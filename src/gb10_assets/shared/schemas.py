@@ -133,6 +133,23 @@ class SpeakMultilingual(JobRequest):
     count: SpeechCount = 1
 
 
+class GenerateSound(JobRequest):
+    """Sound effects and ambience from a text prompt with MOSS-SoundEffect v2.0 (48 kHz mono, up to 30 s)."""
+
+    tool: ClassVar[str] = "moss-sfx"
+
+    prompts: Annotated[list[Annotated[str, Field(min_length=1, max_length=2000)]], Field(
+        min_length=1, max_length=64, description=(
+            "English or Chinese descriptions of the sounds, one output file per prompt; the model is loaded once "
+            "for all of them"))]
+    duration_s: float = Field(10.0, ge=0.5, le=30, description=(
+        "Length of every clip; each clip takes the same time (~37 s), the model always generates 30 s"))
+    normalize: bool = Field(True, description=(
+        "Scale every clip to a peak of -1 dBFS; otherwise only clips above full scale are scaled down"))
+    seed: Seed | None = None
+    count: Annotated[int, Field(ge=1, le=16, description="Variants per prompt (seeds seed..seed+count-1)")] = 1
+
+
 def _multiple_of_64(v: int) -> int:
     if v % 64:
         raise ValueError("must be a multiple of 64")
@@ -377,8 +394,8 @@ class BlenderScript(JobRequest):
 
 
 REQUESTS: dict[str, type[JobRequest]] = {
-    m.tool: m for m in (GenerateImage, EditImage, Speak, SpeakMultilingual, GenerateVideo, ImageTo3D, Retexture,
-                        RemoveBackground, TrackPoints, BlenderScript)}
+    m.tool: m for m in (GenerateImage, EditImage, Speak, SpeakMultilingual, GenerateSound, GenerateVideo, ImageTo3D,
+                        Retexture, RemoveBackground, TrackPoints, BlenderScript)}
 
 
 class SubmitJob(BaseModel):
