@@ -76,7 +76,7 @@ class EditImage(JobRequest):
     """Edit one to three images with a text instruction (Qwen-Image-Edit-2511 with the 4-step Lightning LoRA)."""
 
     tool: ClassVar[str] = "qwen-image-edit"
-    input_fields: ClassVar[tuple[str, ...]] = ("images",)
+    input_fields: ClassVar[tuple[str, ...]] = ("images", "mask")
 
     prompt: str = Field(min_length=1, max_length=4000)
     images: list[FileName] = Field(min_length=1, max_length=3)
@@ -84,6 +84,34 @@ class EditImage(JobRequest):
     height: Side | None = None
     seed: Seed | None = None
     count: Count = 1
+    denoise: float = Field(1.0, gt=0, le=1, description=(
+        "Below 1 image 1 is the start latent and only partly noised: the run starts at this point of the step "
+        "plan (like denoise in ComfyUI); 1 generates anew"))
+    mask: FileName | None = Field(None, description=(
+        "Image of image 1's size: white is repainted, black is kept, soft edges allowed"))
+    mask_grow: int = Field(0, ge=0, le=256, description="Grow the mask by this many pixels first")
+    mask_composite: bool = Field(True, description=(
+        "Paste image 1's original pixels outside the mask (the VAE round trip changes them slightly)"))
+    lightning: bool = Field(True, description=(
+        "False: base model without the Lightning LoRA (40 steps, CFG 4, ~17x slower); switching reloads the "
+        "model, ~30 s"))
+    steps: int | None = Field(None, ge=1, le=100, description=(
+        "Steps of the whole plan; default 4 with Lightning, 40 without. About steps * denoise of them run"))
+    cfg: float | None = Field(None, ge=1, le=20, description="Default 1 with Lightning (required), 4 without")
+    negative_prompt: str | None = Field(None, max_length=4000, description="Only with cfg > 1")
+
+    @model_validator(mode="after")
+    def _check_edit_options(self) -> EditImage:
+        if self.lightning and self.cfg not in (None, 1.0):
+            raise ValueError("cfg must be 1 with the Lightning LoRA; set lightning=false for cfg > 1")
+        cfg = self.cfg if self.cfg is not None else (1.0 if self.lightning else 4.0)
+        if self.negative_prompt is not None and cfg <= 1:
+            raise ValueError("negative_prompt needs cfg > 1 (lightning=false)")
+        if self.mask is None and (self.mask_grow or not self.mask_composite):
+            raise ValueError("mask_grow and mask_composite need a mask")
+        if (self.denoise < 1 or self.mask is not None) and (self.width is not None or self.height is not None):
+            raise ValueError("with denoise < 1 or a mask the output has image 1's size: leave width and height out")
+        return self
 
 
 # ISO 639-1 codes; each worker maps them to its model's own language names

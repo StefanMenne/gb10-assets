@@ -329,7 +329,7 @@ async function follow(j, snapshot) {
       setStatus(`${await workerPhase(snapshot.mode)} · ${dur(t)}`);
     } else if (info.state === "done") {
       setStatus("Downloading results…");
-      const names = info.outputs.filter(n => n !== "sheet.png");
+      const names = info.outputs.filter(n => n !== "sheet.png" && n.endsWith(".png"));
       const added = [];
       for (const name of names) {
         const blob = await api("GET", `jobs/${j.id}/files/${encodeURIComponent(name)}`, {blob: true, step: `Downloading ${name}`});

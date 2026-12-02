@@ -45,6 +45,27 @@ size of the input (a 768x1024 input gives 896x1184); scale the result down if th
 
 Width and height are multiples of 16 (256-2048). Keep the `seed` of a good variant to vary the prompt alone.
 
+### Refining image 1 in place: denoise, mask, base model
+
+| Option | Effect |
+|---|---|
+| `denoise` < 1 | image 1 is the start, only partly noised (img2img; like denoise in ComfyUI). The run starts at this point of the step plan, so about `steps * denoise` steps run; with Lightning's 4 steps 0.1-0.25 runs 1 step, 0.3-0.5 2 steps, 0.75 3 steps. Lightning keeps much of image 1 even at 0.75 |
+| `mask` | file of image 1's size, white = repaint, black = keep, soft edges allowed; `mask_grow` widens it first. Outside the mask the output is image 1's original pixels (`mask_composite`, default on) |
+| `lightning=false` | base model without the Lightning LoRA: 40 steps, CFG 4, `negative_prompt` possible. About 17x slower (1 MP: ~5.5 min instead of ~19 s). The server keeps one variant loaded: **switching between Lightning and base reloads the model, ~30 s**, so group jobs of one kind |
+| `steps`, `cfg` | steps of the whole plan (default 4, base 40); cfg must stay 1 with Lightning (base default 4) |
+
+With `denoise` < 1 or a mask the output has exactly image 1's size, so its sides must be **multiples of 16**,
+otherwise the job fails; leave width and height out. The model works at about 1 MP: above 1.3 MP the result
+carries a warning (`warnings` in fetch_result), because quality can drop and the time grows at least with the
+pixel count (1536x1152: ~1.4x the time of 1024x768 at the same steps). Scale large renders down first if the
+detail allows it.
+
+Every variant also gets `params_<seed>.json` with all effective values: steps actually run, start sigma, cfg,
+size, the SHA-256 of every input file and any warnings, for provenance records.
+
+A depth, edge or pose map goes in as image 2 or 3 and is named in the prompt ("in the pose of image 2"); there
+is no ControlNet for Qwen-Image-Edit.
+
 ## For later steps
 
 - 3D (`image_to_3d`): exactly one object, whole and uncropped, plain background, no floor shadows; the model

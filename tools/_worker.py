@@ -28,6 +28,13 @@ def log(msg):
     print(f"[worker] {msg}", file=sys.stderr, flush=True)
 
 
+WARNING = "[worker] WARNING: "  # clients pick these lines out of the job log and show them with the result
+
+
+def warn(msg):
+    print(WARNING + msg, file=sys.stderr, flush=True)
+
+
 def _protocol_stream():
     fd = os.dup(1)
     os.dup2(2, 1)

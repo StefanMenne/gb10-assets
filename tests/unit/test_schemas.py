@@ -45,6 +45,31 @@ def test_edit_defaults_and_input_files():
     assert REQUESTS["qwen-image-edit"] is EditImage
 
 
+def test_edit_options():
+    req = EditImage(prompt="x", images=["a.png"], denoise=0.5, mask="m.png", mask_grow=8)
+    assert req.input_files() == ["a.png", "m.png"]
+    base = EditImage(prompt="x", images=["a.png"], lightning=False, cfg=4, negative_prompt="blurry", steps=40)
+    assert (base.cfg, base.steps) == (4, 40)
+    assert EditImage(prompt="x", images=["a.png"]).denoise == 1.0
+
+
+@pytest.mark.parametrize("params", [
+    {"denoise": 0},
+    {"denoise": 1.5},
+    {"cfg": 4},                                          # Lightning needs cfg 1
+    {"negative_prompt": "blurry"},                       # no CFG with Lightning
+    {"lightning": False, "cfg": 1, "negative_prompt": "blurry"},
+    {"mask_grow": 4},                                    # without a mask
+    {"mask_composite": False},
+    {"denoise": 0.5, "width": 1024},                     # output has image 1's size
+    {"mask": "m.png", "height": 1024},
+    {"mask": "../m.png"},
+])
+def test_edit_options_invalid(params):
+    with pytest.raises(ValidationError):
+        EditImage.model_validate({"prompt": "x", "images": ["a.png"], **params})
+
+
 def test_qwen_image_defaults_and_no_inputs():
     req = GenerateImage(prompt="a sign reading \"OPEN\"")
     assert (req.width, req.height, req.count, req.input_files()) == (1328, 1328, 1, [])
@@ -58,7 +83,7 @@ def test_qwen_image_defaults_and_no_inputs():
     {"prompt": "x", "images": ["a.png", "b.png", "c.png", "d.png"]},
     {"prompt": "x"},
     {"prompt": "x", "images": ["a.png"], "width": 1000},
-    {"prompt": "x", "images": ["a.png"], "steps": 40},
+    {"prompt": "x", "images": ["a.png"], "sampler": "euler"},
 ])
 def test_edit_invalid(params):
     with pytest.raises(ValidationError):

@@ -193,6 +193,8 @@ gb10-assets image "isometric pixel art castle" -n 4 --seed 42 -W 1024 -H 768 -o 
 gb10-assets image "the same character, waving" -i ref.png -o ~/gb10-images                     # reference image
 gb10-assets edit "replace the background with a beach at sunset" -i photo.png -o ~/gb10-images   # edit an image
 gb10-assets edit "the cat from image 1 sits on the sofa from image 2" -i cat.png -i sofa.png -o ~/gb10-images
+gb10-assets edit "make it look hand-painted" -i render.png --denoise 0.5 -o ~/gb10-images            # img2img
+gb10-assets edit "a small cactus in a clay pot" -i photo.png --mask mask.png --mask-grow 8 -o ~/gb10-images  # inpaint
 gb10-assets voice "warm female voice, about 40, calm, slow pace" "Hallo, schön dass du da bist." -l de -o ~/gb10-voices
 gb10-assets speak "Willkommen im Spiel!" "Bis bald." -r voice.wav -T voice.txt -l de -o ~/gb10-voices  # cloned voice
 gb10-assets speak-multilingual "สวัสดีครับ ยินดีต้อนรับ" -r voice.wav -l th -o ~/gb10-voices      # German voice, Thai text
@@ -217,6 +219,14 @@ gb10-assets health                                                              
 gb10-assets power-on                                                                           # switch the host on
 gb10-assets log <job-id>                                                                       # log of a failed job
 ```
+
+`edit` options for the base model and for refining an image in place: `--denoise` below 1 starts from image 1
+(img2img), `--mask` repaints only the white part. Both keep image 1's exact size, whose sides must then be
+multiples of 16 (otherwise the job fails). `--no-lightning` uses the base model (40 steps, CFG 4, `--negative`),
+about 17x slower (1 MP: ~5.5 min instead of ~19 s). The server keeps one of the two variants loaded, and
+switching between them reloads the model (~30 s). The model works at about 1 MP; above 1.3 MP the job prints a
+warning, because quality can drop and the time grows at least with the pixel count. Every variant also gets a
+`params_<seed>.json` with all effective values and the SHA-256 of the inputs.
 
 Without installing anything, plain `curl` works too:
 

@@ -5,6 +5,7 @@
     gb10-assets health                                server version and queue
     gb10-assets image "prompt" -o DIR [-n 3] [--seed 1] [-W 1328 -H 1328]
     gb10-assets edit "instruction" -i in.png [-i in2.png] -o DIR [-n 2] [--seed 1] [-W 1024 -H 768]
+                     [--denoise 0.5] [--mask m.png] [--no-lightning] [--steps N] [--cfg 4]
     gb10-assets voice "description" "text" -o DIR [-l de] [-n 4] [--seed 1]
     gb10-assets speak "text" ["text" ...] -r ref.wav [-t "transcript" | -T ref.txt] -o DIR [-l de]
     gb10-assets speak-multilingual "text" ["text" ...] -r ref.wav -l th -o DIR
@@ -54,6 +55,8 @@ def _submit_and_fetch(args, tool: str, params: dict) -> None:
         sys.exit(f"job {info.id} not finished after {args.timeout}s; later: gb10-assets fetch {info.id} {args.out}")
     if tool == "blender":  # the script's output
         print(c.log(info.id), end="", file=sys.stderr)
+    for msg in c.warnings(info.id):
+        print(f"warning: {msg}", file=sys.stderr)
     c.delete(info.id)
     for p in paths:
         print(p)
@@ -94,6 +97,17 @@ def main(argv: list[str] | None = None) -> None:
     ed.add_argument("--seed", type=int)
     ed.add_argument("-W", "--width", type=int, help="default: like the first image, about 1 megapixel")
     ed.add_argument("-H", "--height", type=int)
+    ed.add_argument("--denoise", type=float, default=1.0,
+                    help="below 1: start from image 1, only partly noised (output: image 1's size, multiples of 16)")
+    ed.add_argument("--mask", help="white = repaint, black = keep; image 1's size")
+    ed.add_argument("--mask-grow", type=int, default=0, help="grow the mask by this many pixels")
+    ed.add_argument("--no-mask-composite", action="store_true",
+                    help="keep the decoded pixels outside the mask instead of image 1's originals")
+    ed.add_argument("--no-lightning", action="store_true",
+                    help="base model without the Lightning LoRA (40 steps, CFG 4, ~17x slower; switching reloads ~30 s)")
+    ed.add_argument("--steps", type=int, help="steps of the whole plan (default 4, without Lightning 40)")
+    ed.add_argument("--cfg", type=float, help="default 1 (required with Lightning), without Lightning 4")
+    ed.add_argument("--negative", help="negative prompt, only with cfg > 1")
 
     vo = sub.add_parser("voice", parents=[gen], help="design a voice from a description (Qwen3-TTS VoiceDesign)")
     vo.add_argument("description")
@@ -262,8 +276,12 @@ def main(argv: list[str] | None = None) -> None:
             _submit_and_fetch(a, "qwen-image", {"prompt": a.prompt, "count": a.count, "seed": a.seed,
                                                 "width": a.width, "height": a.height})
         elif a.cmd == "edit":
-            _submit_and_fetch(a, "qwen-image-edit", {"prompt": a.prompt, "images": a.image, "count": a.count,
-                                                     "seed": a.seed, "width": a.width, "height": a.height})
+            params = {"prompt": a.prompt, "images": a.image, "count": a.count, "seed": a.seed, "width": a.width,
+                      "height": a.height, "denoise": a.denoise, "mask": a.mask, "lightning": not a.no_lightning,
+                      "steps": a.steps, "cfg": a.cfg, "negative_prompt": a.negative}
+            if a.mask:
+                params.update(mask_grow=a.mask_grow, mask_composite=not a.no_mask_composite)
+            _submit_and_fetch(a, "qwen-image-edit", params)
         elif a.cmd == "voice":
             _submit_and_fetch(a, "qwen-tts", {"texts": [a.text], "voice_description": a.description,
                                               "language": a.language, "count": a.count, "seed": a.seed})

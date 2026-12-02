@@ -18,6 +18,7 @@ from ..shared.schemas import API_VERSION, REQUESTS, Health, JobInfo, JobState
 
 
 GET_RETRIES, RETRY_DELAY_S = 3, 1.0
+WARNING_PREFIX = "[worker] WARNING: "  # tools/_worker.py: warn()
 QUICK_TIMEOUT_S = 3.0  # quick health check: one attempt, so that an MCP start never waits for a host that is off
 
 
@@ -210,6 +211,11 @@ class Client:
 
     def log(self, job_id: str) -> str:
         return self._call("GET", f"/jobs/{job_id}/log").text
+
+    def warnings(self, job_id: str) -> list[str]:
+        """Warnings of the job's worker (lines with WARNING_PREFIX in its log, see tools/_worker.py)."""
+        return [line[len(WARNING_PREFIX):].strip() for line in self.log(job_id).splitlines()
+                if line.startswith(WARNING_PREFIX)]
 
     def delete(self, job_id: str) -> None:
         self._call("DELETE", f"/jobs/{job_id}")

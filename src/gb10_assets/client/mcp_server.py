@@ -164,12 +164,34 @@ def build(adapter: Adapter | None = None) -> MCPServer:
         width: Annotated[int | None, Field(description=(
             "Multiple of 16; default: the first image's aspect ratio at about 1 megapixel, whatever its size"))] = None,
         height: Annotated[int | None, Field(description="Multiple of 16; default keeps the first image's aspect ratio")] = None,
+        denoise: Annotated[float, Field(description=(
+            "1 generates anew. Below 1 image 1 is the start and only partly noised (like denoise in ComfyUI; "
+            "0.3 keeps much, 0.7 little); the output then has exactly image 1's size, which must be a multiple "
+            "of 16, and width/height must be left out"))] = 1.0,
+        mask: Annotated[str | None, Field(description=(
+            "Local path of a mask of image 1's size: white is repainted, black is kept, soft edges allowed; the "
+            "output has image 1's size (multiple of 16)"))] = None,
+        mask_grow: Annotated[int, Field(description="Grow the mask by this many pixels (0-256)")] = 0,
+        mask_composite: Annotated[bool, Field(description=(
+            "Paste image 1's original pixels outside the mask (the VAE round trip changes them slightly)"))] = True,
+        lightning: Annotated[bool, Field(description=(
+            "False: base model without the 4-step Lightning LoRA, 40 steps with CFG 4, about 17x slower; "
+            "switching between the two reloads the model (~30 s)"))] = True,
+        steps: Annotated[int | None, Field(description=(
+            "Steps of the whole plan (default 4, without Lightning 40); about steps * denoise of them run"))] = None,
+        cfg: Annotated[float | None, Field(description="Default 1 (required with Lightning), without Lightning 4")] = None,
+        negative_prompt: Annotated[str | None, Field(description="Only with cfg > 1 (lightning=false)")] = None,
     ) -> dict:
         """Edit images with a text instruction using Qwen-Image-Edit-2511: change objects, text, style or
         background, keep a character consistent, or combine up to three images (4-step Lightning version).
-        Returns a job_id; fetch with fetch_result."""
+        A depth, edge or pose map can be given as image 2 or 3 and named in the prompt. denoise < 1 and mask
+        refine image 1 in place (img2img, inpainting). Each variant also gets a params_<seed>.json with all
+        effective values. Above ~1.3 MP the result carries a warning. Returns a job_id; fetch with fetch_result."""
         params = {"prompt": prompt, "images": images, "seed": seed, "count": count, "width": width,
-                  "height": height}
+                  "height": height, "denoise": denoise, "mask": mask, "lightning": lightning, "steps": steps,
+                  "cfg": cfg, "negative_prompt": negative_prompt}
+        if mask is not None:
+            params.update(mask_grow=mask_grow, mask_composite=mask_composite)
         return submitted(adapter.client.submit("qwen-image-edit", params))
 
     @tool()
@@ -461,6 +483,8 @@ def build(adapter: Adapter | None = None) -> MCPServer:
         result = {"job_id": job_id, "state": info.state.value, "files": [str(p.resolve()) for p in paths]}
         if info.tool == "blender":
             result["log"] = client.log(job_id).splitlines()[-LOG_LINES:]
+        if warnings := client.warnings(job_id):
+            result["warnings"] = warnings
         client.delete(job_id)
         return result
 
