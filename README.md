@@ -56,6 +56,68 @@ size limits the length (measured on a GB10 with 128 GB): 1536x1024 6 s, 1280x832
 16 s, 768x512 20 s at 24 fps. Without a size the server picks one that fits; an explicit size with a too long
 duration is rejected at submission.
 
+## Commands and skills
+
+Every job runs one server tool from the [Models](#models) table. The command line client and the MCP server (and
+with it the Claude Code plugin) offer the same jobs:
+
+| Job | Command line (`gb10-assets ...`) | MCP tool | Server tool |
+|---|---|---|---|
+| text to image, also with a reference image | `image` | `generate_image` | `qwen-image` |
+| edit 1-3 images with an instruction, img2img, inpainting | `edit` | `edit_image` | `qwen-image-edit` |
+| design a voice from a description | `voice` | `design_voice` | `qwen-tts` |
+| speak lines with a cloned voice | `speak` | `speak` | `qwen-tts` |
+| cloned voice in other languages (Thai, Vietnamese, ...) | `speak-multilingual` | `speak_multilingual` | `confucius-tts` |
+| sound effects and ambience | `sfx` | `generate_sound` | `moss-sfx` |
+| video with sound from text or keyframes | `video` | `generate_video` | `ltx-video` |
+| video whose motion follows a depth, edge or pose video | `control-video` | `control_video` | `ltx-video` |
+| video for an audio track (singing, talking) | `audio-to-video` | `audio_to_video` | `ltx-video` |
+| regenerate a time range of a video | `retake` | `retake_video` | `ltx-video` |
+| image to textured 3D model (GLB) | `3d` | `image_to_3d` | `pixal3d` |
+| remove the background (PNG with alpha) | `cutout` | `remove_background` | `birefnet` |
+| track points through video frames | `track` | `track_points` | `tapnet` |
+| Blender script on files: bundled (below) or own code | `blender` | `blender` | `blender` |
+| state of a job / download its results / cancel it | `status` / `fetch` / `cancel` | `job_status` / `fetch_result` / `cancel_job` | |
+| log of a failed job | `log` | | |
+| server version and queue | `health` | | |
+| switch the server's host on (smart plug) | `power-on` | `power_on` | |
+
+`gb10-assets mcp` runs the MCP server, `gb10-assets server` the HTTP server on the GB10 system. Examples with
+options: [Client installation](#client-installation); all options: `gb10-assets COMMAND --help`.
+
+Bundled Blender scripts (`--script NAME`; `gb10-assets blender --list` prints their usage):
+
+| Script | Does |
+|---|---|
+| `glb_post` | stand a generated model on the ground, centre and scale it, brighten it for unlit viewers, shrink its textures |
+| `preview` | render the model from several sides (EEVEE) into one image, also a frame of an animation |
+| `rig_biped` | two-legged rig (IK legs) with animations Idle, Walk |
+| `rig_quadruped` | four-legged rig with animations Idle, Nod, Talk, Walk |
+| `rig_hop` | 3-bone hop rig for any figure, animations Idle, Walk |
+| `tex_adjust` | recolor the texture, also only in a 3D region; remove metal |
+| `tex_hair` | paint hair strands into the texture |
+| `tex_eyes` | find painted eyes in the texture and paint them anew |
+| `tex_eyecover` / `eye_geo` | paint over painted eyes / insert eyes as geometry |
+| `tex_bump` | bump map from the texture's fine contours, for rendering with another material |
+| `uv_rescale` | give a part (the head) a larger share of the texture: UV islands scaled, packed anew, every map carried over |
+| `depth_video` | an animation as a depth video, the control video for `control-video` |
+| `talk_video` | video of a `rig_quadruped` figure speaking a recording |
+
+The plugin's skills tell Claude how to combine the tools for a task; Claude picks them by itself, or ask for one
+by name:
+
+| Skill | For | Uses |
+|---|---|---|
+| `images` | pictures for games: scenes, characters, items, icons, UI, textures, variants, edits, cutouts | `generate_image`, `edit_image`, `remove_background` |
+| `video` | clips with sound: from text, a start image or keyframes, for a voice or song, with the motion of a control video, fixing a segment | `generate_video`, `audio_to_video`, `control_video`, `retake_video` |
+| `voice-lines` | one consistent character voice for many lines, also in several languages | `design_voice`, `speak`, `speak_multilingual` |
+| `sounds` | sound effects and ambience: one-shot variants, seamless loops, trimming, export (bundled `sounds.py`) | `generate_sound` |
+| `sprite-animation` | animated 2D sprites: walk cycles, turns, idle, root motion, sprite sheets and SpriteFrames for Godot (bundled `sprites.py`) | `generate_image`, `edit_image`, `remove_background`, `generate_video`, `track_points` |
+| `game-figure` | a textured, rigged and animated 3D figure (GLB) from a description or image, and videos of it moving | `generate_image`, `edit_image`, `image_to_3d`, `blender`, `control_video` |
+| `texture-refine` | a sharper, more detailed texture on an existing model, above all a human face and hair; more texture space for the head (bundled `texrefine.py`) | `edit_image`, `remove_background`, `blender` (`uv_rescale`) |
+| `blender` | anything else in Blender: inspect, measure, convert, repair, rig, render | `blender` |
+| `gb10-setup` | connection problems, server state, the log of a failed job | `job_status`, `health`, `log` |
+
 ## Server installation (GB10)
 
 ### Prerequisites
@@ -316,7 +378,7 @@ the token. Docker Compose reads it automatically; after editing, run `scripts/do
 Absolute paths, `~/...` and paths relative to the repo directory work. Compose mounts that directory, and
 `scripts/install.sh` installs into it as well. A variable set in the shell overrides `.env`.
 
-## Commands
+## Server commands
 
 | `scripts/docker.sh ...` | Does |
 |---|---|
