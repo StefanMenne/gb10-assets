@@ -10,23 +10,28 @@ the best weight any projected view had so far). Mesh, UVs and all other maps of 
 
     init MODEL.glb                          mesh.npz, texels.npz, tex_0.png, wbest_0.png
     region (--split SPLIT.json | --z Z [--radius R])   head/body split: region.npz (head faces and texels),
-                                            head_faces.json (for the blender tool's uv_rescale --faces)
-    look AZ EL --size WxH [--frame F] [--zoom Z --center X,Y] [--tex K] --out OUT.png
-                                            plain render of tex_K, to choose views
+                                            head_faces.json (for the blender tool's uv_rescale --faces),
+                                            region.png (check image: head faces red, the cut at Z yellow)
+    look AZ EL --size WxH [--frame F] [--zoom Z --center X,Y] [--tex K] [--grid [STEP]] --out OUT.png
+                                            plain render of tex_K, to choose views; --grid draws height lines
+                                            with their z (to choose region --z)
     render K AZ EL --size WxH [--frame F] [--zoom Z --center X,Y] [--part P] [--force] [--box x0,y0,x1,y1]
                                             in_K.png (edit input), mask_K.png, view_K.png, depthimg_K.png,
                                             depth_K.npy, cam_K.json; reads tex_{K-1}, wbest_{K-1}
     mask K [--box x0,y0,x1,y1]... [--color RRGGBB --tol 40]... [--image M.png] [--grow 8]
                                             replace mask_K.png: a bad spot to repaint (boxes, pixels near a
                                             colour, within the boxes if both, or a drawn mask); sets --force
-    check K CANDIDATE.png... --out CHECK.png   per candidate: render | edit | blend | what project takes (red:
-                                            rejected); look at it before choosing sel_K.png
-    project K [--part P] [--cons C] [--cons-grow PX] [--force]   sel_K.png (chosen edit) -> tex_K.png, wbest_K.png, cons_K.png
+    check K CANDIDATE.png... [--cons 0.5,0.8] --out CHECK.png   per candidate (and --cons value): render | edit |
+                                            blend | what project takes (red: rejected); look at it before choosing
+    project K [--sel CANDIDATE.png] [--part P] [--cons C] [--cons-grow PX] [--force]
+                                            the chosen edit (--sel, kept as sel_K.png; default sel_K.png)
+                                            -> tex_K.png, wbest_K.png, cons_K.png
     coverage K --out OUT.png [--part P]     where views saw the surface well (green) or poorly/never (red)
     preview K --out OUT.png                 tex_K from 5 sides and the head from 4 (unlit)
     glb K --out OUT.glb                     the model with tex_K as base color
-    grey CUTOUT.png OUT.png [--despill]     a cutout (remove_background) on flat grey 128; --despill removes
-                                            green screen spill along the outline
+    grey CUTOUT.png OUT.png [--despill] [--alpha]   a cutout (remove_background) on flat grey 128; --despill
+                                            removes green screen spill along the outline; --alpha keeps it
+                                            transparent (e.g. a spill-free input for image_to_3d)
 
 FRAME: figure (whole model, default) | head (head faces of region.npz) | z0,z1 (height band).
 ZOOM: Z times closer than the frame, centred on pixel X,Y of the unzoomed view (look at it first): close-ups of
@@ -40,7 +45,7 @@ cos(view, normal)^4 faded over 12 px at outlines and depth jumps); --force cover
 part, or repainting a bad spot), --box limits it to a rectangle of the view. Projection mixes the edit into the
 texture with t = mask * clip(3 * (w - wbest) / w) (with --force at least clip(w / 0.3)), grazing texels (w < 0.08) keep
 their color, and where the blurred edit differs from the render by more than --cons (largest channel, 0..1) it
-is not projected: moved outlines, painted background, blotches; rejected areas grow by --cons-grow px (12), so
+is not projected: moved outlines, painted background, blotches; rejected areas grow by --cons-grow px (12, round), so
 a feature painted in the wrong place (an ear on the hair) goes with its outline.
 """
 import argparse
@@ -89,37 +94,55 @@ def load_glb(path):
             acc(pr.indices).reshape(-1, 3).astype(np.int64))
 
 
-def raster(xs, ys, tris, W, H, attrs, zs, cover_eps=1e-4):
+def raster(xs, ys, tris, W, H, attrs, zs, cover_eps=1e-4, chunk=4_000_000):
     """Z-buffer rasterizer. xs, ys, zs per vertex (pixel coords; depth, smaller = nearer); attrs (nV, C)
-    interpolated barycentrically. Returns depth (H, W), inf where empty, and the attribute image (H, W, C)."""
-    depth = np.full((H, W), np.inf, np.float32)
-    out = np.zeros((H, W, attrs.shape[1]), np.float32)
+    interpolated barycentrically. Returns depth (H, W), inf where empty, and the attribute image (H, W, C).
+    Vectorized: all (triangle, pixel of its bounding box) pairs of a chunk at once; at equal depth the triangle
+    with the lower index wins."""
+    depth = np.full(H * W, np.inf)
+    tid = np.full(H * W, -1, np.int64)
+    bar = np.zeros((H * W, 2))
     X, Y, Z = xs[tris], ys[tris], zs[tris]
-    bx0 = np.maximum(0, np.floor(X.min(1) - 0.5)).astype(int)
-    bx1 = np.minimum(W - 1, np.ceil(X.max(1))).astype(int)
-    by0 = np.maximum(0, np.floor(Y.min(1) - 0.5)).astype(int)
-    by1 = np.minimum(H - 1, np.ceil(Y.max(1))).astype(int)
+    bx0 = np.maximum(0, np.floor(X.min(1) - 0.5)).astype(np.int64)
+    bx1 = np.minimum(W - 1, np.ceil(X.max(1))).astype(np.int64)
+    by0 = np.maximum(0, np.floor(Y.min(1) - 0.5)).astype(np.int64)
+    by1 = np.minimum(H - 1, np.ceil(Y.max(1))).astype(np.int64)
     den = (Y[:, 1] - Y[:, 2]) * (X[:, 0] - X[:, 2]) + (X[:, 2] - X[:, 1]) * (Y[:, 0] - Y[:, 2])
-    for t in np.nonzero((bx1 >= bx0) & (by1 >= by0) & (np.abs(den) > 1e-12))[0]:
-        x0, x1, y0, y1 = bx0[t], bx1[t], by0[t], by1[t]
-        gx, gy = np.meshgrid(np.arange(x0, x1 + 1) + 0.5, np.arange(y0, y1 + 1) + 0.5)
+    ids = np.nonzero((bx1 >= bx0) & (by1 >= by0) & (np.abs(den) > 1e-12))[0]
+    bw = bx1[ids] - bx0[ids] + 1
+    area = bw * (by1[ids] - by0[ids] + 1)
+    ends = np.cumsum(area)
+    lo = 0
+    while lo < len(ids):
+        hi = max(lo + 1, int(np.searchsorted(ends, ends[lo] - area[lo] + chunk, "right")))
+        n = area[lo:hi]
+        t = np.repeat(ids[lo:hi], n)
+        off = np.arange(n.sum()) - np.repeat(np.cumsum(n) - n, n)
+        w_ = np.repeat(bw[lo:hi], n)
+        px, py = bx0[t] + off % w_, by0[t] + off // w_
+        gx, gy = px + 0.5, py + 0.5
         xa, ya, d = X[t], Y[t], den[t]
-        l0 = ((ya[1] - ya[2]) * (gx - xa[2]) + (xa[2] - xa[1]) * (gy - ya[2])) / d
-        l1 = ((ya[2] - ya[0]) * (gx - xa[2]) + (xa[0] - xa[2]) * (gy - ya[2])) / d
+        l0 = ((ya[:, 1] - ya[:, 2]) * (gx - xa[:, 2]) + (xa[:, 2] - xa[:, 1]) * (gy - ya[:, 2])) / d
+        l1 = ((ya[:, 2] - ya[:, 0]) * (gx - xa[:, 2]) + (xa[:, 0] - xa[:, 2]) * (gy - ya[:, 2])) / d
         l2 = 1 - l0 - l1
         ins = (l0 >= -cover_eps) & (l1 >= -cover_eps) & (l2 >= -cover_eps)
-        if not ins.any():
-            continue
+        t, l0, l1, l2, flat = t[ins], l0[ins], l1[ins], l2[ins], (py * W + px)[ins]
         zz = l0 * Z[t, 0] + l1 * Z[t, 1] + l2 * Z[t, 2]
-        sub = depth[y0:y1 + 1, x0:x1 + 1]
-        upd = ins & (zz < sub)
-        if not upd.any():
-            continue
-        sub[upd] = zz[upd]
-        a = attrs[tris[t]]
-        val = l0[..., None] * a[0] + l1[..., None] * a[1] + l2[..., None] * a[2]
-        out[y0:y1 + 1, x0:x1 + 1][upd] = val[upd]
-    return depth, out
+        o = np.lexsort((zz, flat))                       # per pixel the nearest, ties: lower index (stable)
+        first = np.ones(len(o), bool)
+        first[1:] = flat[o[1:]] != flat[o[:-1]]
+        o = o[first]
+        f = flat[o]
+        upd = zz[o] < depth[f]
+        o, f = o[upd], f[upd]
+        depth[f], tid[f] = zz[o], t[o]
+        bar[f, 0], bar[f, 1] = l0[o], l1[o]
+        lo = hi
+    out = np.zeros((H * W, attrs.shape[1]), np.float32)
+    hit = tid >= 0
+    tt, b0, b1 = tris[tid[hit]], bar[hit, :1], bar[hit, 1:]
+    out[hit] = b0 * attrs[tt[:, 0]] + b1 * attrs[tt[:, 1]] + (1 - b0 - b1) * attrs[tt[:, 2]]
+    return depth.reshape(H, W).astype(np.float32), out.reshape(H, W, -1)
 
 
 def camera(az, el, V, sel, W, H, margin):
@@ -232,21 +255,66 @@ def read16(p):
 
 
 def write16(p, a):
-    Image.fromarray((np.clip(a, 0, 1) * 65535 + 0.5).astype(np.uint16)).save(p)
+    Image.fromarray((np.clip(a, 0, 1) * 65535 + 0.5).astype(np.uint16)).save(p, compress_level=1)
 
 
 def save_rgb(path, a):
-    Image.fromarray((np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8)).save(path)
+    Image.fromarray((np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8)).save(path, compress_level=1)
 
 
-def plain_render(tex, V, UV, T, c):
-    """Unlit render of the texture (supersampled), grey background; returns (H, W, 3) and coverage."""
+def plain_render(tex, V, UV, T, c, extra=False):
+    """Unlit render of the texture (supersampled), grey background; returns (H, W, 3) and coverage, with extra also
+    the height z per pixel (NaN on the background) and the share of head faces per pixel."""
     W, H = c["W"], c["H"]
     xs, ys, zs = project_pts(c, V, SS)
-    dep, A = raster(xs, ys, T, W * SS, H * SS, UV, zs)
-    col = tex_sample(tex, A)
-    col[~np.isfinite(dep)] = GREY / 255.0
-    return col.reshape(H, SS, W, SS, 3).mean((1, 3)), np.isfinite(dep).reshape(H, SS, W, SS).mean((1, 3))
+    if extra:                                   # per corner: the head flag stays sharp at the region border
+        hf = head_faces(len(T)).astype(np.float32)
+        att = np.concatenate([np.concatenate([UV, V[:, 2:3]], 1)[T].reshape(-1, 3), np.repeat(hf, 3)[:, None]], 1)
+        dep, A = raster(xs[T].ravel(), ys[T].ravel(), np.arange(3 * len(T)).reshape(-1, 3), W * SS, H * SS, att,
+                        zs[T].ravel())
+    else:
+        dep, A = raster(xs, ys, T, W * SS, H * SS, UV, zs)
+    fin = np.isfinite(dep)
+    col = tex_sample(tex, A[..., :2])
+    col[~fin] = GREY / 255.0
+    col, cov = col.reshape(H, SS, W, SS, 3).mean((1, 3)), fin.reshape(H, SS, W, SS).mean((1, 3))
+    if not extra:
+        return col, cov
+    o = SS // 2
+    z = np.where(fin, A[..., 2], np.nan)[o::SS, o::SS]
+    return col, cov, z, A[..., 3].reshape(H, SS, W, SS).mean((1, 3))
+
+
+def nice_step(span):
+    e = 10 ** math.floor(math.log10(span / 15))
+    return next(m * e for m in (1, 2, 5, 10) if span / (m * e) <= 15)
+
+
+def draw_grid(im, z, step, mark=None):
+    """Height lines on the model every step (cyan, labelled with z) and at mark (yellow): to read heights for
+    region --z."""
+    from PIL import ImageDraw
+    a = np.array(im)
+    lv = np.floor(np.nan_to_num(z, nan=-1e9) / step)
+    f = np.isfinite(z)
+    edge = np.zeros(z.shape, bool)
+    edge[1:] |= (lv[1:] != lv[:-1]) & f[:-1]
+    edge[:, 1:] |= (lv[:, 1:] != lv[:, :-1]) & f[:, :-1]
+    edge &= f
+    a[edge] = (0, 230, 230)
+    if mark is not None:
+        me = np.zeros(z.shape, bool)
+        me[1:] = ((z[1:] >= mark) != (z[:-1] >= mark)) & np.isfinite(z[1:]) & np.isfinite(z[:-1])
+        a[ndi.binary_dilation(me)] = (255, 230, 0)
+    im = Image.fromarray(a)
+    dr = ImageDraw.Draw(im)
+    ys, xs = np.nonzero(edge)
+    for v in np.unique(lv[edge]):
+        sel = lv[ys, xs] == v
+        i = np.argmin(xs[sel])
+        dr.text((max(2, int(xs[sel][i]) - 44), int(ys[sel][i]) - 6), f"{v * step:.3g}", fill=(0, 230, 230),
+                stroke_width=2, stroke_fill=(0, 0, 0))
+    return im
 
 
 # ---------------------------------------------------------------------------------------------- commands
@@ -262,7 +330,7 @@ def cmd_init(a):
     bv = m.bufferViews[img.bufferView]
     off = bv.byteOffset or 0
     tex = Image.open(io.BytesIO(blob[off:off + bv.byteLength])).convert("RGB")
-    tex.save("tex_0.png")
+    tex.save("tex_0.png", compress_level=1)
     Wt, Ht = tex.size
     np.savez("mesh.npz", V=V, N=N, UV=UV, T=T, glb=os.path.abspath(a.model))
     # every texel covered by a UV triangle: its 3D position and normal (slight overdraw closes the seams)
@@ -300,14 +368,32 @@ def cmd_region(a):
     np.savez("region.npz", head_faces=hf, head_texels=ht)
     Path("head_faces.json").write_text(json.dumps({"head_faces": np.flatnonzero(hf).tolist()}))
     print(f"head: {hf.sum()} of {len(T)} faces, {ht.sum()} of {len(ht)} texels (about {math.isqrt(int(ht.sum()))}^2)")
+    # check image: the head faces in red, from the front and the side (whole figure) and around the head
+    tex, tiles = read_tex(0), []
+    sel = np.zeros(len(V), bool)
+    sel[T[hf].ravel()] = True
+    for az, el, s_, sz in ((0, 0, np.ones(len(V), bool), (320, 736)), (90, 0, np.ones(len(V), bool), (320, 736)),
+                           (40, 0, sel, (512, 736)), (200, 0, sel, (512, 736))):
+        col, _, z, hd = plain_render(tex, V, UV, T, camera(az, el, V, s_, *sz, 0.04 if sz[0] == 320 else 0.3),
+                                     extra=True)
+        col = col * (1 - 0.55 * hd[..., None]) + 0.55 * hd[..., None] * np.array([1, 0.1, 0.1])
+        im = Image.fromarray((np.clip(col, 0, 1) * 255 + 0.5).astype(np.uint8))
+        tiles.append(np.array(draw_grid(im, z, nice_step(np.ptp(V[:, 2])), a.z) if sz[0] == 320 else im))
+    Image.fromarray(np.concatenate(tiles, 1)).save("region.png")
+    print("wrote region.png (head faces red; front, side, head from 40 and 200 degrees)")
 
 
 def cmd_look(a):
     V, _, UV, T = mesh()
     W, H = size(a.size)
     c = zoom(camera(a.az, a.el, V, frame_sel(V, T, a.frame), W, H, margin(a.frame)), a.zoom, a.center)
-    col, _ = plain_render(read_tex(a.tex), V, UV, T, c)
-    save_rgb(a.out, col)
+    if a.grid is None:
+        save_rgb(a.out, plain_render(read_tex(a.tex), V, UV, T, c)[0])
+    else:
+        col, _, z, _ = plain_render(read_tex(a.tex), V, UV, T, c, extra=True)
+        step = a.grid or nice_step(np.nanmax(z) - np.nanmin(z))
+        draw_grid(Image.fromarray((np.clip(col, 0, 1) * 255 + 0.5).astype(np.uint8)), z, step).save(a.out)
+        print(f"height lines every {step:g}")
     print("wrote", a.out)
 
 
@@ -357,10 +443,11 @@ def cmd_render(a):
         m &= box
     m = ndi.binary_dilation(m, iterations=8) & (fin if a.box else True)
     mf = ndi.gaussian_filter(m.astype(np.float32), 4)
+    pp = fin & (head if part == "head" else ~head if part == "body" else True)   # pixels of the part
     Image.fromarray((np.clip(mf, 0, 1) * 255 + 0.5).astype(np.uint8)).save(f"mask_{k}.png")
     Path(f"cam_{k}.json").write_text(json.dumps(c | {"part": part, "force": bool(a.force)}, indent=1))
-    print(f"view {k}: az {a.az:g} el {a.el:g} {W}x{H}, object {int(fin.sum())} px, "
-          f"mask {100 * (mf > 0.5).sum() / max(fin.sum(), 1):.1f} % of the object")
+    print(f"view {k}: az {a.az:g} el {a.el:g} {W}x{H}, {part} {int(pp.sum())} px in view, "
+          f"mask covers {100 * ((mf > 0.5) & pp).sum() / max(pp.sum(), 1):.1f} % of it")
 
 
 def cmd_mask(a):
@@ -389,7 +476,8 @@ def cmd_mask(a):
     Image.fromarray((np.clip(mf, 0, 1) * 255 + 0.5).astype(np.uint8)).save(f"mask_{k}.png")
     c = json.loads(Path(f"cam_{k}.json").read_text())
     Path(f"cam_{k}.json").write_text(json.dumps(c | {"force": True}, indent=1))
-    print(f"mask_{k}.png: {100 * (mf > 0.5).sum() / max(fin.sum(), 1):.1f} % of the object (projection will use --force)")
+    print(f"mask_{k}.png: {100 * ((mf > 0.5) & fin).sum() / max(fin.sum(), 1):.1f} % of the model in view "
+          f"(projection will use --force)")
 
 
 def consistency(k, sel_path, a, W, H):
@@ -401,7 +489,9 @@ def consistency(k, sel_path, a, W, H):
     diff = np.abs(ndi.gaussian_filter(sel, (4, 4, 0)) - ndi.gaussian_filter(inp, (4, 4, 0))).max(-1)
     cons = np.clip(1 - (diff - a.cons) / a.cons_width, 0, 1)
     if a.cons_grow:   # a rejected feature (an ear in the wrong place) goes with its outline, not only its core
-        cons = ndi.minimum_filter(cons, size=2 * a.cons_grow + 1)
+        r = a.cons_grow
+        disk = np.hypot(*np.mgrid[-r:r + 1, -r:r + 1]) <= r + 0.5      # round: no rectangular blocks
+        cons = ndi.minimum_filter(cons, footprint=disk)
     return sel, inp, mask, cons
 
 
@@ -410,19 +500,25 @@ def cmd_check(a):
     candidate with what project would take in colour and the rejected masked areas in red."""
     c = json.loads(Path(f"cam_{a.k}.json").read_text())
     W, H = c["W"], c["H"]
-    rows = []
+    from PIL import ImageDraw
+    rows, labels = [], []
     for path in a.candidates:
-        sel, inp, mask, cons = consistency(a.k, path, a, W, H)
-        rej = (mask > 0.5) & (cons < 0.5)
-        take = 0.35 * inp + 0.65 * (mask[..., None] * sel + (1 - mask[..., None]) * inp)
-        take[rej] = [1, 0, 0]
-        row = np.concatenate([inp, sel, 0.5 * (inp + sel), take], 1)
-        rows.append(row)
-        print(f"{path}: {100 * rej.sum() / max((mask > 0.5).sum(), 1):.1f} % of the mask rejected")
+        for cv in a.cons:                        # one row per candidate and --cons value
+            sel, inp, mask, cons = consistency(a.k, path, argparse.Namespace(**{**vars(a), "cons": cv}), W, H)
+            rej = (mask > 0.5) & (cons < 0.5)
+            take = 0.35 * inp + 0.65 * (mask[..., None] * sel + (1 - mask[..., None]) * inp)
+            take[rej] = [1, 0, 0]
+            rows.append(np.concatenate([inp, sel, 0.5 * (inp + sel), take], 1))
+            labels.append(f"{path}  --cons {cv:g}: {100 * rej.sum() / max((mask > 0.5).sum(), 1):.1f} % of the mask rejected")
+            print(labels[-1])
     sheet_ = np.concatenate(rows, 0)
     f = min(1.0, 2048 / sheet_.shape[1])
     im = Image.fromarray((np.clip(sheet_, 0, 1) * 255 + 0.5).astype(np.uint8))
-    im.resize((int(im.width * f), int(im.height * f)), Image.LANCZOS).save(a.out)
+    im = im.resize((int(im.width * f), int(im.height * f)), Image.LANCZOS)
+    dr, rh = ImageDraw.Draw(im), im.height / len(rows)
+    for i, text in enumerate(labels):
+        dr.text((6, int(i * rh) + 4), text, fill=(255, 255, 0), stroke_width=2, stroke_fill=(0, 0, 0))
+    im.save(a.out)
     print("wrote", a.out)
 
 
@@ -433,6 +529,8 @@ def cmd_project(a):
     force = a.force or c.get("force", False)
     W, H = c["W"], c["H"]
     tex, wb = read_tex(k - 1), read16(f"wbest_{k - 1}.png")
+    if a.sel:                                    # the chosen candidate; kept as sel_K.png
+        Image.open(a.sel).save(f"sel_{k}.png")
     sel, _, mask, cons = consistency(k, f"sel_{k}.png", a, W, H)
     Image.fromarray((cons * 255).astype(np.uint8)).save(f"cons_{k}.png")
     mask = mask * cons
@@ -543,7 +641,10 @@ def cmd_grey(a):
         band = ndi.binary_dilation(alpha[..., 0] < 0.99, iterations=4)
         g = np.minimum(rgb[..., 1], np.maximum(rgb[..., 0], rgb[..., 2]))
         rgb[..., 1] = np.where(band, g, rgb[..., 1])
-    save_rgb(a.out, rgb * alpha + (1 - alpha) * GREY / 255.0)
+    if a.alpha:   # transparent PNG (e.g. for image_to_3d) instead of grey
+        Image.fromarray((np.clip(np.concatenate([rgb, alpha], -1), 0, 1) * 255 + 0.5).astype(np.uint8)).save(a.out)
+    else:
+        save_rgb(a.out, rgb * alpha + (1 - alpha) * GREY / 255.0)
     print("wrote", a.out)
 
 
@@ -564,6 +665,8 @@ def main(argv=None):
     s.add_argument("--center")
     s.add_argument("--frame", default="figure")
     s.add_argument("--tex", type=int, default=0)
+    s.add_argument("--grid", type=float, nargs="?", const=0.0,
+                   help="height lines with their z (step; default about 15 lines): read the neck height for region --z")
     s.add_argument("--out", required=True)
     s = sub.add_parser("render")
     s.add_argument("k", type=int)
@@ -587,7 +690,8 @@ def main(argv=None):
     s.add_argument("k", type=int)
     s.add_argument("candidates", nargs="+")
     s.add_argument("--out", required=True)
-    s.add_argument("--cons", type=float, default=0.5)
+    s.add_argument("--cons", type=lambda v: [float(x) for x in v.split(",")], default=[0.5],
+                   help="threshold(s) to show, e.g. 0.5,0.8: one row per candidate and value")
     s.add_argument("--cons-width", type=float, default=0.10)
     s.add_argument("--cons-grow", type=int, default=12)
     s = sub.add_parser("project")
@@ -597,6 +701,7 @@ def main(argv=None):
     s.add_argument("--cons-width", type=float, default=0.10)
     s.add_argument("--cons-grow", type=int, default=12)
     s.add_argument("--force", action="store_true")
+    s.add_argument("--sel", help="candidate to project (copied to sel_K.png); default: sel_K.png")
     for name in ("coverage", "preview", "glb"):
         s = sub.add_parser(name)
         s.add_argument("k", type=int)
@@ -607,6 +712,7 @@ def main(argv=None):
     s.add_argument("cutout")
     s.add_argument("out")
     s.add_argument("--despill", action="store_true")
+    s.add_argument("--alpha", action="store_true", help="keep the transparency instead of putting it on grey")
     a = p.parse_args(argv)
     {"init": cmd_init, "region": cmd_region, "look": cmd_look, "render": cmd_render, "mask": cmd_mask, "check": cmd_check, "project": cmd_project,
      "coverage": cmd_coverage, "preview": cmd_preview, "glb": cmd_glb, "grey": cmd_grey}[a.cmd](a)

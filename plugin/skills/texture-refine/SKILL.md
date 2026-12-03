@@ -20,9 +20,9 @@ work directory of the model (uv installs numpy, SciPy, Pillow and pygltflib). Ke
 look at every sheet and preview with the Read tool before the next step. Proven prompts:
 [references/prompts.md](references/prompts.md).
 
-Time: one edit_image candidate of a 1 MP view takes about 30 s with Lightning, a render or a projection 5-60 s
-locally. A full pass for a human figure (7 body views, 5 head views, 2 fixes, 2 candidates each) takes about
-15 minutes of server time.
+Time: one edit_image candidate of a 1 MP view takes about 30 s with Lightning, a render or a projection a few
+seconds locally (about 3 s for 100k triangles at 1 MP, a preview 6 s). A full pass for a human figure (7 body
+views, 5 head views, 2 fixes, 2 candidates each) takes about 15 minutes of server time.
 
 ## 1. Prepare
 
@@ -31,15 +31,19 @@ locally. A full pass for a human figure (7 body views, 5 head views, 2 fixes, 2 
 2. `texrefine.py init model.glb` writes mesh.npz, texels.npz, tex_0.png, wbest_0.png and prints the vertex
    count, the texture size and the share of texels in use.
 3. Head and body as separate parts (humans and animals with faces): `texrefine.py region --z Z --radius R`
-   (faces above height Z within radius R of the neck axis; look at a `look` render to choose Z) or
-   `--split split.json` (`{"head_faces": [face indices]}`, e.g. from a Blender selection). It prints how many
-   texels the head has. Without a face, skip `region` and use `--part all`.
+   (faces above height Z within radius R of the neck axis) or `--split split.json` (`{"head_faces": [face
+   indices]}`, e.g. from a Blender selection). Read Z from `look 90 0 --size 640x1472 --grid --out grid.png`
+   (height lines with their z; `--frame head --grid 0.01` for finer ones): the neck below the chin and the
+   beard. `region` prints how many texels the head has and writes region.png: the head faces in red from the
+   front, the side and around the head, the cut at Z in yellow. Look at it: beard, ears and the whole neck
+   above the collar should be red, the collar not. Without a face, skip `region` and use `--part all`.
 4. Head share of the texture: generated models give the head only about 3 % of the texture (Martin: 690² of
    4096²), so a face cannot hold detail however well it is painted; 15-25 % is usual for characters. Fix it
    first with the blender tool's `uv_rescale` (section 1a), then `init` the new GLB.
 5. Reference image of the character: the image the model was made from, or a good generated portrait in the
    same style. Put it on flat grey: `remove_background`, then `texrefine.py grey cutout.png ref.png --despill`
-   (`--despill` removes green screen spill along the outline; without it the hair picks up green). For the head
+   (`--despill` removes green screen spill along the outline; without it the hair picks up green; `--alpha`
+   keeps the cutout transparent instead, e.g. as a spill-free input for image_to_3d). For the head
    crop the face from it and scale it to about 1024², a sharp face in 3/4 view works best.
 6. `texrefine.py look AZ EL --size 1024x1024 --frame head --out look.png` shows the model from any angle; use it
    to see where the face looks and what is bad.
@@ -52,7 +56,9 @@ locally. A full pass for a human figure (7 body views, 5 head views, 2 fixes, 2 
 box, glTF y = up). It scales the head's UV islands up, packs all islands anew (only scaled and moved, never
 rotated, so the normal map stays valid) and carries base color, normal, metallic-roughness and every other map
 over to the new layout; mesh, rig and animations stay. About 20 s. On Martin: head 690² -> 1314² texels (3.6x),
-body about 10 % fewer, used texture area 50 % -> 52 %; renders before and after are identical.
+body about 10 % fewer, used texture area 50 % -> 52 %; renders before and after are identical. The log warns "More than one shader node tex image used" and the GLB
+has a few vertices more: both come from Blender's glTF import and export (a plain round trip does the same) and
+change nothing.
 
 The carried-over texture is not sharper yet, it only has room: repaint the head afterwards (section 3). Order:
 `uv_rescale` first, then the whole pass. On a model that was already refined: `uv_rescale` it, then a second
@@ -81,21 +87,23 @@ painted in turn.
 Per view:
 1. `texrefine.py render K AZ EL --size 640x1472 --frame figure --part body [--force]` writes in_K.png (the
    input), mask_K.png (where this view is better than the earlier ones) and more. K counts from 1; the view reads
-   tex_{K-1}.
+   tex_{K-1}. It prints how much of the part in view the mask covers.
 2. `edit_image` with images `[in_K.png, ref.png]`, `mask` mask_K.png, `denoise` 0.8, `count` 2, the body prompt.
    Lightning (the default, 4 steps). No depth map: image 1 already shows the pose and outline, a depth map only
    costs time.
 3. `texrefine.py check K c/image_A.png c/image_B.png --out check.png` and look at it: per candidate the render,
    the candidate, both blended (an ear, eye or jaw painted in another place than the model has it shows twice)
-   and what `project` would take (red: rejected). Copy the better one to sel_K.png; if both paint features in the
+   and what `project` would take (red: rejected). Choose the better one; if both paint features in the
    wrong place, take neither (redo the view, section 3). Reject candidates that add things the model does not
-   have (a belt on the collar, a scarf, a bag), that move outlines, or that change colors.
-4. `texrefine.py project K` writes tex_K.png. It prints how many texels changed and how much of the view the
-   consistency check rejected (where the edit differs from the render by more than `--cons`, default 0.5: moved
-   outlines, painted background).
+   have (a belt on the collar, a scarf, a bag), that move outlines, or that change colors. `--cons 0.5,0.8`
+   shows a row per value, to see which threshold keeps the wanted changes.
+4. `texrefine.py project K --sel c/image_B.png` writes tex_K.png (and keeps the choice as sel_K.png). It prints
+   how many texels changed and how much of the view the consistency check rejected (where the edit differs from
+   the render by more than `--cons`, default 0.5: moved outlines, painted background).
 
 Denoise 0.8 keeps colors and folds and adds cloth structure, seams and buttons; at 1.0 the colors drift between
-views (one view olive, the next greener). Shoes and jeans are usually fine already: if a view damages them,
+views (one view olive, the next greener). Back views at 0.8 sometimes paint light fold shadows despite "flat
+lighting"; slight ones can stay, strong ones: take the other candidate. Shoes and jeans are usually fine already: if a view damages them,
 take the other candidate or lower denoise to 0.6.
 
 ## 3. Head pass
@@ -103,8 +111,10 @@ take the other candidate or lower denoise to 0.6.
 Size 1024x1024, `--frame head --part head`, `denoise` 1.0 with the mask, images `[in_K.png, ref_head.png]`.
 Denoise 1.0 gives a real face, eyes and hair strands while the mask and outline keep it in place (below 1 the
 model mostly copies the blotchy render; a base model run with many steps took 8 minutes and changed less).
-Projection with the default `--cons` 0.5: stricter values reject exactly the wanted changes (green hair becoming
-black, a new beard).
+Projection with `--cons` 0.5 (default) to 0.8: stricter values reject exactly the wanted changes (green hair
+becoming black, a new beard). In face views denoise 1.0 can change nose and lips so much that 0.5 rejects them
+and leaves patches of the old texture there: run `check` with `--cons 0.5,0.8`, and if the red areas lie on
+features that are right (in place, not doubled in the blend), project with `--cons 0.8`.
 
 | # | az | el | what it adds |
 |---|---|---|---|
