@@ -1,6 +1,6 @@
 [project]
 name = "gb10-assets"
-version = "3.5.1"
+version = "3.5.2"
 description = "Self-hosted generative asset pipeline (image, 3D, video, speech, sound effects, music) for NVIDIA DGX Spark, ASUS Ascent GX10 and other GB10 systems"
 readme = "README.md"
 license = "MIT"
