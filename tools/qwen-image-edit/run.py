@@ -15,15 +15,9 @@ scheduler's shift, the run starts at denoise on that axis and keeps the plan's s
 steps * denoise steps, at least one). A mask (white = repaint) is blended into the latent after every step: outside
 it the latent is image 1 noised to the current sigma, as in the diffusers inpaint pipelines. With denoise < 1 or a
 mask the output has exactly image 1's size, which must be a multiple of 16.
-
-diffusers VAE-encodes every input image at about 1 MP and appends its tokens to the output's, so each step works on
-(1 + number of images) MP: in a test three inputs took 2.4x as long as one. input_mp gives each input its own
-size. The output follows the layout of a spatial input (depth or pose map) at that input's scale, so a smaller
-map makes a smaller figure; only references for looks (a face, clothes) can shrink without that.
 Outputs: image_<seed>.png and params_<seed>.json (all effective values) per variant, plus sheet.png when
 count > 1.
 """
-import contextlib
 import gc
 import hashlib
 import json
@@ -151,35 +145,6 @@ def guided(pipe, image, mask, denoise, steps, generator):
     return {"latents": latents, "sigmas": sigmas.tolist(), "callback_on_step_end": callback}
 
 
-@contextlib.contextmanager
-def input_sizes(mps):
-    """VAE-encode input image n at mps[n] megapixels instead of the pipeline's fixed 1 MP.
-
-    The pipeline sizes each input with calculate_dimensions(CONDITION_IMAGE_SIZE, ...) and then
-    calculate_dimensions(VAE_IMAGE_SIZE, ...); the n-th VAE call after a condition call is image n."""
-    from diffusers.pipelines.qwenimage import pipeline_qwenimage_edit_plus as plus
-
-    original = plus.calculate_dimensions
-    seen = []
-
-    def sized(target_area, ratio):
-        if target_area == plus.CONDITION_IMAGE_SIZE:
-            seen.append(None)
-        elif target_area == plus.VAE_IMAGE_SIZE and seen and seen[-1] is None:
-            seen[-1] = target_area
-            if len(seen) <= len(mps):
-                target_area = mps[len(seen) - 1] * 1024 * 1024
-        return original(target_area, ratio)
-
-    plus.calculate_dimensions = sized
-    try:
-        yield
-    finally:
-        plus.calculate_dimensions = original
-    if len(seen) != len(mps) or None in seen:  # a diffusers change in how inputs are sized: fail, never ignore it
-        raise RuntimeError(f"input_mp: the pipeline sized {len(seen)} inputs, expected {len(mps)}")
-
-
 def run(state, params, job_dir):
     import numpy as np
     import torch
@@ -200,7 +165,6 @@ def run(state, params, job_dir):
     if cfg > 1 and negative is None:
         negative = BASE_NEGATIVE  # diffusers only applies CFG with a negative prompt
 
-    input_mp = params.get("input_mp")
     w, h = images[0].size
     mask = None
     if denoise < 1 or mask_name:
@@ -237,8 +201,7 @@ def run(state, params, job_dir):
             call["negative_prompt"] = negative
         if denoise < 1 or mask is not None:
             call.update(guided(pipe, images[0], mask, denoise, steps, generator))
-        with input_sizes(input_mp) if input_mp else contextlib.nullcontext():
-            image = pipe(**call).images[0]
+        image = pipe(**call).images[0]
         sigmas = [round(float(s), 6) for s in pipe.scheduler.sigmas]
         if mask is not None and params.get("mask_composite", True):
             m = np.asarray(mask, dtype=np.float32)[..., None] / 255
@@ -252,8 +215,7 @@ def run(state, params, job_dir):
             "inputs_sha256": inputs, "width": kw["width"], "height": kw["height"], "lightning": lightning,
             "steps": steps, "steps_run": len(sigmas) - 1, "cfg": cfg, "denoise": denoise,
             "start_sigma": sigmas[0], "sigmas": sigmas, "mask_grow": params.get("mask_grow", 0) if mask_name else None,
-            "mask_composite": params.get("mask_composite", True) if mask_name else None,
-            "input_mp": input_mp, "warnings": warnings,
+            "mask_composite": params.get("mask_composite", True) if mask_name else None, "warnings": warnings,
             "seconds": round(time.time() - t, 1),
         }
         (job_dir / "out" / f"params_{seed}.json").write_text(json.dumps(record, indent=2) + "\n")

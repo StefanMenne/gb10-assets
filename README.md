@@ -233,9 +233,8 @@ about 17x slower (1 MP: ~5.5 min instead of ~19 s). The server keeps one of the 
 switching between them reloads the model (~30 s). The model works at about 1 MP; above 1.3 MP the job prints a
 warning, because quality can drop and the time grows at least with the pixel count. Every variant also gets a
 `params_<seed>.json` with all effective values and the SHA-256 of the inputs.
-Every input image is encoded at about 1 MP and adds to each step's work (three inputs: ~2.4x the time of one);
-`--input-mp 1 0.3` encodes them smaller, one value per image. Shrink only references for looks: the output follows
-a depth or pose map at the map's scale.
+Every input image is encoded at about 1 MP, whatever its file size, and adds to each step's work (three inputs:
+~2.4x the time of one); leave out inputs that add nothing, such as a depth map of image 1.
 
 Without installing anything, plain `curl` works too:
 

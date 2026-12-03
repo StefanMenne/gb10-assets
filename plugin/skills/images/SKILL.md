@@ -65,7 +65,7 @@ Every variant also gets `params_<seed>.json` with all effective values: steps ac
 size, the SHA-256 of every input file and any warnings, for provenance records.
 
 A depth, edge or pose map goes in as image 2 or 3 and is named in the prompt ("in the pose of image 2"); there
-is no ControlNet for Qwen-Image-Edit. The output follows such a map at the map's own scale: keep it at 1 MP.
+is no ControlNet for Qwen-Image-Edit.
 
 ### Speed of edit_image
 
@@ -76,17 +76,12 @@ input at about 1 MP. Measured with Lightning (4 steps), one variant, 672x1568 ou
 |---|---|
 | image 1 alone | 18 s |
 | image 1 + a reference for looks | 30 s |
-| image 1 + the reference with `input_mp=[1, 0.3]` | 22 s |
 | image 1 + its depth map + the reference | 43 s |
 
 - **No depth or pose map of image 1 when image 1 already shows the pose** (a render, a sketch to repaint): it
   adds nothing but time. In a test it even made the model copy image 1 and ignore the reference; without it
   the result followed the reference better. A map is for a pose that image 1 does not have.
-- **`input_mp`**, one value per image, encodes inputs smaller. A reference for looks (face, clothes) at 0.3
-  kept its likeness in a test with two inputs; next to a depth map at 1 MP the same small reference was ignored
-  (a grey clay figure came out). Never shrink a depth, edge or pose map: the figure shrinks with it. Compare
-  with a 1 MP run once before using it for a series. Scaling the file down instead does not help: every input
-  is scaled to ~1 MP unless `input_mp` says otherwise.
+- Scaling an input file down saves no time: the pipeline scales every input to ~1 MP.
 - **Keep Lightning at its 4 steps.** The LoRA is distilled for 4 steps; `steps` 8 or 16 cost 2x or 4x and
   are not what it was trained for. The base model (`lightning=false`, ~17x slower) only when the user asks for
   it or Lightning clearly fails at the task.

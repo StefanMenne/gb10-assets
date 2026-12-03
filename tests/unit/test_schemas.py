@@ -51,7 +51,6 @@ def test_edit_options():
     base = EditImage(prompt="x", images=["a.png"], lightning=False, cfg=4, negative_prompt="blurry", steps=40)
     assert (base.cfg, base.steps) == (4, 40)
     assert EditImage(prompt="x", images=["a.png"]).denoise == 1.0
-    assert EditImage(prompt="x", images=["a.png", "ref.png"], input_mp=[1, 0.25]).input_mp == [1, 0.25]
 
 
 @pytest.mark.parametrize("params", [
@@ -65,7 +64,6 @@ def test_edit_options():
     {"denoise": 0.5, "width": 1024},                     # output has image 1's size
     {"mask": "m.png", "height": 1024},
     {"mask": "../m.png"},
-    {"input_mp": [1, 0.5]},                              # one value per image
 ])
 def test_edit_options_invalid(params):
     with pytest.raises(ValidationError):
@@ -86,8 +84,6 @@ def test_qwen_image_defaults_and_no_inputs():
     {"prompt": "x"},
     {"prompt": "x", "images": ["a.png"], "width": 1000},
     {"prompt": "x", "images": ["a.png"], "sampler": "euler"},
-    {"prompt": "x", "images": ["a.png", "b.png"], "input_mp": [1, 0.05]},
-    {"prompt": "x", "images": ["a.png", "b.png"], "input_mp": [1.5, 1]},
 ])
 def test_edit_invalid(params):
     with pytest.raises(ValidationError):

@@ -100,15 +100,9 @@ class EditImage(JobRequest):
         "Steps of the whole plan; default 4 with Lightning, 40 without. About steps * denoise of them run"))
     cfg: float | None = Field(None, ge=1, le=20, description="Default 1 with Lightning (required), 4 without")
     negative_prompt: str | None = Field(None, max_length=4000, description="Only with cfg > 1")
-    input_mp: list[Annotated[float, Field(ge=0.1, le=1.0)]] | None = Field(None, description=(
-        "Megapixels at which each input image is encoded, one value per image (default 1 each): every input adds "
-        "its pixels to each step's work. Shrink only references for looks and only without a depth or pose map "
-        "(next to one a small reference was ignored); the output follows such a map at the map's scale"))
 
     @model_validator(mode="after")
     def _check_edit_options(self) -> EditImage:
-        if self.input_mp is not None and len(self.input_mp) != len(self.images):
-            raise ValueError(f"input_mp needs one value per image ({len(self.images)})")
         if self.lightning and self.cfg not in (None, 1.0):
             raise ValueError("cfg must be 1 with the Lightning LoRA; set lightning=false for cfg > 1")
         cfg = self.cfg if self.cfg is not None else (1.0 if self.lightning else 4.0)
