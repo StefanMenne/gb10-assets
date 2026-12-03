@@ -19,9 +19,11 @@ the best weight any projected view had so far). Mesh, UVs and all other maps of 
     mask K [--box x0,y0,x1,y1]... [--color RRGGBB --tol 40]... [--image M.png] [--grow 8]
                                             replace mask_K.png: a bad spot to repaint (boxes, pixels near a
                                             colour, within the boxes if both, or a drawn mask); sets --force
-    project K [--part P] [--cons C] [--force]   sel_K.png (chosen edit) -> tex_K.png, wbest_K.png, cons_K.png
+    check K CANDIDATE.png... --out CHECK.png   per candidate: render | edit | blend | what project takes (red:
+                                            rejected); look at it before choosing sel_K.png
+    project K [--part P] [--cons C] [--cons-grow PX] [--force]   sel_K.png (chosen edit) -> tex_K.png, wbest_K.png, cons_K.png
     coverage K --out OUT.png [--part P]     where views saw the surface well (green) or poorly/never (red)
-    preview K --out OUT.png                 tex_K from 5 sides and the head from 3 (unlit)
+    preview K --out OUT.png                 tex_K from 5 sides and the head from 4 (unlit)
     glb K --out OUT.glb                     the model with tex_K as base color
     grey CUTOUT.png OUT.png [--despill]     a cutout (remove_background) on flat grey 128; --despill removes
                                             green screen spill along the outline
@@ -38,7 +40,8 @@ cos(view, normal)^4 faded over 12 px at outlines and depth jumps); --force cover
 part, or repainting a bad spot), --box limits it to a rectangle of the view. Projection mixes the edit into the
 texture with t = mask * clip(3 * (w - wbest) / w) (with --force at least clip(w / 0.3)), grazing texels (w < 0.08) keep
 their color, and where the blurred edit differs from the render by more than --cons (largest channel, 0..1) it
-is not projected: moved outlines, painted background, blotches.
+is not projected: moved outlines, painted background, blotches; rejected areas grow by --cons-grow px (12), so
+a feature painted in the wrong place (an ear on the hair) goes with its outline.
 """
 import argparse
 import io
@@ -389,6 +392,40 @@ def cmd_mask(a):
     print(f"mask_{k}.png: {100 * (mf > 0.5).sum() / max(fin.sum(), 1):.1f} % of the object (projection will use --force)")
 
 
+def consistency(k, sel_path, a, W, H):
+    """Edit, render, mask and the consistency weight (0 = rejected): where the blurred edit differs from the render
+    by more than a.cons (largest channel), grown by a.cons_grow px."""
+    sel = np.array(Image.open(sel_path).convert("RGB").resize((W, H), Image.LANCZOS), np.float32) / 255.0
+    mask = np.array(Image.open(f"mask_{k}.png").convert("L"), np.float32) / 255.0
+    inp = np.array(Image.open(f"in_{k}.png").convert("RGB"), np.float32) / 255.0
+    diff = np.abs(ndi.gaussian_filter(sel, (4, 4, 0)) - ndi.gaussian_filter(inp, (4, 4, 0))).max(-1)
+    cons = np.clip(1 - (diff - a.cons) / a.cons_width, 0, 1)
+    if a.cons_grow:   # a rejected feature (an ear in the wrong place) goes with its outline, not only its core
+        cons = ndi.minimum_filter(cons, size=2 * a.cons_grow + 1)
+    return sel, inp, mask, cons
+
+
+def cmd_check(a):
+    """Sheet per candidate: render | candidate | 50 % blend (misplaced ears, eyes, outlines show as doubles) |
+    candidate with what project would take in colour and the rejected masked areas in red."""
+    c = json.loads(Path(f"cam_{a.k}.json").read_text())
+    W, H = c["W"], c["H"]
+    rows = []
+    for path in a.candidates:
+        sel, inp, mask, cons = consistency(a.k, path, a, W, H)
+        rej = (mask > 0.5) & (cons < 0.5)
+        take = 0.35 * inp + 0.65 * (mask[..., None] * sel + (1 - mask[..., None]) * inp)
+        take[rej] = [1, 0, 0]
+        row = np.concatenate([inp, sel, 0.5 * (inp + sel), take], 1)
+        rows.append(row)
+        print(f"{path}: {100 * rej.sum() / max((mask > 0.5).sum(), 1):.1f} % of the mask rejected")
+    sheet_ = np.concatenate(rows, 0)
+    f = min(1.0, 2048 / sheet_.shape[1])
+    im = Image.fromarray((np.clip(sheet_, 0, 1) * 255 + 0.5).astype(np.uint8))
+    im.resize((int(im.width * f), int(im.height * f)), Image.LANCZOS).save(a.out)
+    print("wrote", a.out)
+
+
 def cmd_project(a):
     k = a.k
     c = json.loads(Path(f"cam_{k}.json").read_text())
@@ -396,11 +433,7 @@ def cmd_project(a):
     force = a.force or c.get("force", False)
     W, H = c["W"], c["H"]
     tex, wb = read_tex(k - 1), read16(f"wbest_{k - 1}.png")
-    sel = np.array(Image.open(f"sel_{k}.png").convert("RGB").resize((W, H), Image.LANCZOS), np.float32) / 255.0
-    mask = np.array(Image.open(f"mask_{k}.png").convert("L"), np.float32) / 255.0
-    inp = np.array(Image.open(f"in_{k}.png").convert("RGB"), np.float32) / 255.0
-    diff = np.abs(ndi.gaussian_filter(sel, (4, 4, 0)) - ndi.gaussian_filter(inp, (4, 4, 0))).max(-1)
-    cons = np.clip(1 - (diff - a.cons) / a.cons_width, 0, 1)
+    sel, _, mask, cons = consistency(k, f"sel_{k}.png", a, W, H)
     Image.fromarray((cons * 255).astype(np.uint8)).save(f"cons_{k}.png")
     mask = mask * cons
     dep = np.load(f"depth_{k}.npy")
@@ -435,7 +468,7 @@ def cmd_project(a):
 
 
 SIDES = [(50, 10), (350, 10), (110, 10), (230, 10), (170, 10)]
-HEAD_SIDES = [(40, -10), (340, 0), (110, 0)]
+HEAD_SIDES = [(40, -10), (340, 0), (110, 0), (250, 0)]
 
 
 def sheet(tex, size_fig=(320, 736), size_head=(512, 736)):
@@ -550,11 +583,19 @@ def main(argv=None):
     s.add_argument("--tol", type=int, default=40)
     s.add_argument("--image")
     s.add_argument("--grow", type=int, default=8)
+    s = sub.add_parser("check")
+    s.add_argument("k", type=int)
+    s.add_argument("candidates", nargs="+")
+    s.add_argument("--out", required=True)
+    s.add_argument("--cons", type=float, default=0.5)
+    s.add_argument("--cons-width", type=float, default=0.10)
+    s.add_argument("--cons-grow", type=int, default=12)
     s = sub.add_parser("project")
     s.add_argument("k", type=int)
     s.add_argument("--part", choices=["all", "body", "head"])
     s.add_argument("--cons", type=float, default=0.5)
     s.add_argument("--cons-width", type=float, default=0.10)
+    s.add_argument("--cons-grow", type=int, default=12)
     s.add_argument("--force", action="store_true")
     for name in ("coverage", "preview", "glb"):
         s = sub.add_parser(name)
@@ -567,7 +608,7 @@ def main(argv=None):
     s.add_argument("out")
     s.add_argument("--despill", action="store_true")
     a = p.parse_args(argv)
-    {"init": cmd_init, "region": cmd_region, "look": cmd_look, "render": cmd_render, "mask": cmd_mask, "project": cmd_project,
+    {"init": cmd_init, "region": cmd_region, "look": cmd_look, "render": cmd_render, "mask": cmd_mask, "check": cmd_check, "project": cmd_project,
      "coverage": cmd_coverage, "preview": cmd_preview, "glb": cmd_glb, "grey": cmd_grey}[a.cmd](a)
 
 

@@ -85,7 +85,10 @@ Per view:
 2. `edit_image` with images `[in_K.png, ref.png]`, `mask` mask_K.png, `denoise` 0.8, `count` 2, the body prompt.
    Lightning (the default, 4 steps). No depth map: image 1 already shows the pose and outline, a depth map only
    costs time.
-3. Look at both candidates; copy the better one to sel_K.png. Reject candidates that add things the model does not
+3. `texrefine.py check K c/image_A.png c/image_B.png --out check.png` and look at it: per candidate the render,
+   the candidate, both blended (an ear, eye or jaw painted in another place than the model has it shows twice)
+   and what `project` would take (red: rejected). Copy the better one to sel_K.png; if both paint features in the
+   wrong place, take neither (redo the view, section 3). Reject candidates that add things the model does not
    have (a belt on the collar, a scarf, a bag), that move outlines, or that change colors.
 4. `texrefine.py project K` writes tex_K.png. It prints how many texels changed and how much of the view the
    consistency check rejected (where the edit differs from the render by more than `--cons`, default 0.5: moved
@@ -108,8 +111,8 @@ black, a new beard).
 | 1 | 40 | -20 | face (with `--force`) |
 | 2 | 340 | -5 | face from the other side, ear |
 | 3 | 100 | -5 | side, ear |
-| 4 | 170 | 5 | back of the head |
-| 5 | 260 | 0 | other side from behind |
+| 4 | 170 | 5 | back of the head (back prompt) |
+| 5 | 260 | 0 | other side from behind (back prompt) |
 
 Choose the elevation from where the face looks: a head bent down (as in most A- and T-poses of game figures)
 reads frontally only from below, here el -20; a straight head from el 0 to 5. Look at `look` renders first.
@@ -126,12 +129,20 @@ Second pass on a texture that is already good (after `uv_rescale`, or to clean s
 Candidates: one of the two often has glossy white hair highlights or harsh contrast even with "matte, no
 shine" in the prompt: take the other one.
 
+Back views (az 150-280) need their own prompt (references/prompts.md, "Back of the head"): no "face" and no
+"ears", only hair and neck, "keep everything exactly where it is". With the face prompt the model reads the head
+as turned towards the camera and paints ear, cheek and jaw where the model has hair (Martin, az 260: an ear on
+the back of the head and a second jaw line, in both candidates). With the back prompt the same view at denoise
+1.0 kept the ear in place and replaced the green spill; denoise 0.8 instead changed almost nothing. `check`
+shows such misplacements as doubles in the blend; `project` rejects most of them (with the outline,
+`--cons-grow`), but take neither candidate when both do it.
+
 Never repaint the top of the head with denoise 1.0 from above: from steep angles the model turns the crown into a
 face. Hair from above is a fix with a small mask (section 4).
 
 ## 4. Check and fix bad spots
 
-1. `texrefine.py preview K --out prev.png`: the model from 5 sides and the head from 3, unlit. Look at it.
+1. `texrefine.py preview K --out prev.png`: the model from 5 sides and the head from 4 (one from behind), unlit. Look at it.
 2. `texrefine.py coverage K --out cov.png`: red where no view painted, yellow where only grazing views did; it
    prints the shares per part. Red under the arms, between the legs and on the soles is normal.
 3. For each bad spot (left-over blotches, green spill, a seam between two views, a smeared ear, a pale patch on
@@ -163,6 +174,7 @@ start from it (copy it as tex_0.png into a new directory after `init`).
 - Seeds: use a different start seed per view (e.g. 74100, 74200, ...) and keep a list of view, angle, seed,
   denoise and the chosen candidate.
 - If a view's projection made something worse, redo it from tex_{K-1}: render, edit and project overwrite
-  their files.
+  their files. Edits of later views were made from renders that still showed the error: edit them anew, do not
+  project the old selections again (they paint the error back in).
 - A view is cheaper than a fix: if a whole region looks bad after the pass, add one more ordinary view at a
   better angle rather than many small fixes.

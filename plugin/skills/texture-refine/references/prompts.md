@@ -27,6 +27,16 @@ side", " seen from behind", " seen from behind at an angle", " seen from above",
 "matte, no shine" against glossy hair highlights; "fully covers the scalp" against a bald crown in back views;
 "no green tint" when the texture or the reference had a green screen.
 
+## Back of the head (az 150-280; denoise 1.0, second pass 0.7)
+
+> Image 1 is a flat, unlit color render of a 3D model of a man's head{view}, on a grey background; image 2 shows
+> the same man. Repaint image 1 as a detailed, realistic painting of the back of the head of the man from image
+> 2: [dense, short, tousled jet-black hair with fine matte strands] that fully covers the scalp, down to the
+> neck, [fair warm skin] on the neck. Keep everything exactly where it is in image 1: the same size, position,
+> pose, viewing angle and outline. Even flat lighting, matte, no shine, no green tint, plain grey background.
+
+No "face", "ears" or "eyes" here: with them the model paints an ear and a jaw onto the hair.
+
 ## Face close-up (denoise 0.7, after uv_rescale)
 
 `render K 40 -20 --size 1024x1024 --frame head --zoom 1.8 --center X,Y --part head --force`
