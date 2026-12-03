@@ -170,7 +170,8 @@ def build(adapter: Adapter | None = None) -> MCPServer:
             "of 16, and width/height must be left out"))] = 1.0,
         mask: Annotated[str | None, Field(description=(
             "Local path of a mask of image 1's size: white is repainted, black is kept, soft edges allowed; the "
-            "output has image 1's size (multiple of 16)"))] = None,
+            "output has image 1's size (multiple of 16). It costs no time: it is not a model input, outside it "
+            "image 1 is put back after every step (at 1/8 resolution) and its pixels pasted at the end"))] = None,
         mask_grow: Annotated[int, Field(description="Grow the mask by this many pixels (0-256)")] = 0,
         mask_composite: Annotated[bool, Field(description=(
             "Paste image 1's original pixels outside the mask (the VAE round trip changes them slightly)"))] = True,
@@ -183,9 +184,11 @@ def build(adapter: Adapter | None = None) -> MCPServer:
         negative_prompt: Annotated[str | None, Field(description="Only with cfg > 1 (lightning=false)")] = None,
         input_mp: Annotated[list[float] | None, Field(description=(
             "Megapixels at which each input image is encoded, one value per image (0.1-1, default 1 each), e.g. "
-            "[1, 1, 0.3]. Every input adds its pixels to each step: three inputs at 1 MP take ~2.4x as long as "
-            "one. Shrink only references for looks (face, clothes): the output follows a depth, edge or pose map "
-            "at that map's scale, a smaller map gives a smaller figure"))] = None,
+            "[1, 0.3]. Every input adds its pixels to each step: three inputs at 1 MP take ~2.4x as long as one. "
+            "A smaller file does not help, every input is scaled to ~1 MP unless set here. Shrink only references "
+            "for looks (face, clothes), and only without a depth, edge or pose map: in a test (one seed) a 0.3 MP "
+            "reference kept its likeness next to image 1 alone, but was ignored next to a 1 MP depth map. Never "
+            "shrink such a map: the output follows it at its scale, a smaller map gives a smaller figure"))] = None,
     ) -> dict:
         """Edit images with a text instruction using Qwen-Image-Edit-2511: change objects, text, style or
         background, keep a character consistent, or combine up to three images (4-step Lightning version).

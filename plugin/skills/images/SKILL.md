@@ -51,7 +51,7 @@ Width and height are multiples of 16 (256-2048). Keep the `seed` of a good varia
 | Option | Effect |
 |---|---|
 | `denoise` < 1 | image 1 is the start, only partly noised (img2img; like denoise in ComfyUI). The run starts at this point of the step plan, so about `steps * denoise` steps run; with Lightning's 4 steps 0.1-0.25 runs 1 step, 0.3-0.5 2 steps, 0.75 3 steps. Lightning keeps much of image 1 even at 0.75 |
-| `mask` | file of image 1's size, white = repaint, black = keep, soft edges allowed; `mask_grow` widens it first. Outside the mask the output is image 1's original pixels (`mask_composite`, default on) |
+| `mask` | file of image 1's size, white = repaint, black = keep, soft edges allowed; `mask_grow` widens it first. Outside the mask the output is image 1's original pixels (`mask_composite`, default on). The mask costs no time: it is not a model input; after every step image 1 is put back outside it (at 1/8 resolution, so details under ~8 px only count in the final paste) |
 | `lightning=false` | base model without the Lightning LoRA: 40 steps, CFG 4, `negative_prompt` possible. About 17x slower (1 MP: ~5.5 min instead of ~19 s). The server keeps one variant loaded: **switching between Lightning and base reloads the model, ~30 s**, so group jobs of one kind |
 | `steps`, `cfg` | steps of the whole plan (default 4, base 40); cfg must stay 1 with Lightning (base default 4) |
 
@@ -85,7 +85,8 @@ input at about 1 MP. Measured with Lightning (4 steps), one variant, 672x1568 ou
 - **`input_mp`**, one value per image, encodes inputs smaller. A reference for looks (face, clothes) at 0.3
   kept its likeness in a test with two inputs; next to a depth map at 1 MP the same small reference was ignored
   (a grey clay figure came out). Never shrink a depth, edge or pose map: the figure shrinks with it. Compare
-  with a 1 MP run once before using it for a series.
+  with a 1 MP run once before using it for a series. Scaling the file down instead does not help: every input
+  is scaled to ~1 MP unless `input_mp` says otherwise.
 - **Keep Lightning at its 4 steps.** The LoRA is distilled for 4 steps; `steps` 8 or 16 cost 2x or 4x and
   are not what it was trained for. The base model (`lightning=false`, ~17x slower) only when the user asks for
   it or Lightning clearly fails at the task.

@@ -88,7 +88,8 @@ class EditImage(JobRequest):
         "Below 1 image 1 is the start latent and only partly noised: the run starts at this point of the step "
         "plan (like denoise in ComfyUI); 1 generates anew"))
     mask: FileName | None = Field(None, description=(
-        "Image of image 1's size: white is repainted, black is kept, soft edges allowed"))
+        "Image of image 1's size: white is repainted, black is kept, soft edges allowed. Costs no time: not a "
+        "model input, image 1 is put back outside it after every step"))
     mask_grow: int = Field(0, ge=0, le=256, description="Grow the mask by this many pixels first")
     mask_composite: bool = Field(True, description=(
         "Paste image 1's original pixels outside the mask (the VAE round trip changes them slightly)"))
@@ -101,8 +102,8 @@ class EditImage(JobRequest):
     negative_prompt: str | None = Field(None, max_length=4000, description="Only with cfg > 1")
     input_mp: list[Annotated[float, Field(ge=0.1, le=1.0)]] | None = Field(None, description=(
         "Megapixels at which each input image is encoded, one value per image (default 1 each): every input adds "
-        "its pixels to each step's work. The output follows a depth or pose map at that map's scale, so only "
-        "shrink references for looks"))
+        "its pixels to each step's work. Shrink only references for looks and only without a depth or pose map "
+        "(next to one a small reference was ignored); the output follows such a map at the map's scale"))
 
     @model_validator(mode="after")
     def _check_edit_options(self) -> EditImage:
