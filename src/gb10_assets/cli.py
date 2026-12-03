@@ -5,7 +5,7 @@
     gb10-assets health                                server version and queue
     gb10-assets image "prompt" -o DIR [-n 3] [--seed 1] [-W 1328 -H 1328]
     gb10-assets edit "instruction" -i in.png [-i in2.png] -o DIR [-n 2] [--seed 1] [-W 1024 -H 768]
-                     [--denoise 0.5] [--mask m.png] [--no-lightning] [--steps N] [--cfg 4]
+                     [--denoise 0.5] [--mask m.png] [--no-lightning] [--steps N] [--cfg 4] [--input-mp 1 0.3]
     gb10-assets voice "description" "text" -o DIR [-l de] [-n 4] [--seed 1]
     gb10-assets speak "text" ["text" ...] -r ref.wav [-t "transcript" | -T ref.txt] -o DIR [-l de]
     gb10-assets speak-multilingual "text" ["text" ...] -r ref.wav -l th -o DIR
@@ -108,6 +108,8 @@ def main(argv: list[str] | None = None) -> None:
     ed.add_argument("--steps", type=int, help="steps of the whole plan (default 4, without Lightning 40)")
     ed.add_argument("--cfg", type=float, help="default 1 (required with Lightning), without Lightning 4")
     ed.add_argument("--negative", help="negative prompt, only with cfg > 1")
+    ed.add_argument("--input-mp", type=float, nargs="+",
+                    help="megapixels per input image (0.1-1, default 1 each), e.g. 1 1 0.3; smaller is faster")
 
     vo = sub.add_parser("voice", parents=[gen], help="design a voice from a description (Qwen3-TTS VoiceDesign)")
     vo.add_argument("description")
@@ -278,7 +280,8 @@ def main(argv: list[str] | None = None) -> None:
         elif a.cmd == "edit":
             params = {"prompt": a.prompt, "images": a.image, "count": a.count, "seed": a.seed, "width": a.width,
                       "height": a.height, "denoise": a.denoise, "mask": a.mask, "lightning": not a.no_lightning,
-                      "steps": a.steps, "cfg": a.cfg, "negative_prompt": a.negative}
+                      "steps": a.steps, "cfg": a.cfg, "negative_prompt": a.negative,
+                      "input_mp": a.input_mp}
             if a.mask:
                 params.update(mask_grow=a.mask_grow, mask_composite=not a.no_mask_composite)
             _submit_and_fetch(a, "qwen-image-edit", params)

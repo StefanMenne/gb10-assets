@@ -181,6 +181,11 @@ def build(adapter: Adapter | None = None) -> MCPServer:
             "Steps of the whole plan (default 4, without Lightning 40); about steps * denoise of them run"))] = None,
         cfg: Annotated[float | None, Field(description="Default 1 (required with Lightning), without Lightning 4")] = None,
         negative_prompt: Annotated[str | None, Field(description="Only with cfg > 1 (lightning=false)")] = None,
+        input_mp: Annotated[list[float] | None, Field(description=(
+            "Megapixels at which each input image is encoded, one value per image (0.1-1, default 1 each), e.g. "
+            "[1, 1, 0.3]. Every input adds its pixels to each step: three inputs at 1 MP take ~2.4x as long as "
+            "one. Shrink only references for looks (face, clothes): the output follows a depth, edge or pose map "
+            "at that map's scale, a smaller map gives a smaller figure"))] = None,
     ) -> dict:
         """Edit images with a text instruction using Qwen-Image-Edit-2511: change objects, text, style or
         background, keep a character consistent, or combine up to three images (4-step Lightning version).
@@ -189,7 +194,7 @@ def build(adapter: Adapter | None = None) -> MCPServer:
         effective values. Above ~1.3 MP the result carries a warning. Returns a job_id; fetch with fetch_result."""
         params = {"prompt": prompt, "images": images, "seed": seed, "count": count, "width": width,
                   "height": height, "denoise": denoise, "mask": mask, "lightning": lightning, "steps": steps,
-                  "cfg": cfg, "negative_prompt": negative_prompt}
+                  "cfg": cfg, "negative_prompt": negative_prompt, "input_mp": input_mp}
         if mask is not None:
             params.update(mask_grow=mask_grow, mask_composite=mask_composite)
         return submitted(adapter.client.submit("qwen-image-edit", params))

@@ -6,6 +6,8 @@
     GET    /create                     page to generate and edit images in the browser (no auth; its jobs need it)
     GET    /video                      page to generate videos in the browser (no auth; its jobs need it)
     GET    /dashboard/data?since=T     its data: system metrics after time T, tools, event log, shutdown (no auth)
+    GET    /dashboard/jobs/{id}        previews of a job's images and its full parameters (DASHBOARD_DETAILS=1)
+    GET    /dashboard/jobs/{id}/{file} one preview (WebP, at most 640 px)
     POST   /unload                     stop the idle worker and free its memory (409 while a job runs)
     POST   /shutdown                   shut the host down (409 without the host helper, see power.py)
     PUT    /shutdown/idle              JSON {"enabled": bool, "minutes": int}: shut down after that time without jobs
@@ -30,7 +32,7 @@ from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse
 from pydantic import ValidationError
 
 from .. import __version__
-from ..shared.schemas import REQUESTS, BlenderScript, Health, JobInfo, PowerOn, SubmitJob, check_file_name
+from ..shared.schemas import REQUESTS, BlenderScript, Health, JobInfo, JobState, PowerOn, SubmitJob, check_file_name
 from .config import Settings
 from .monitor import Monitor
 from .power import IdleShutdown, Power
@@ -107,6 +109,29 @@ def create_app(settings: Settings, queue: JobQueue | None = None) -> FastAPI:
         data["server"]["auth"] = settings.token is not None
         data["power"] = power.state()
         return data
+
+    def previews_on() -> None:
+        if not settings.dashboard_details:
+            raise HTTPException(404, "previews are off: DASHBOARD_DETAILS=0")
+
+    @app.get("/dashboard/jobs/{job_id}", dependencies=[Depends(auth)])
+    def dashboard_job(job_id: str) -> dict:
+        previews_on()
+        info = queue.get(job_id)
+        if info and info.state == JobState.running:  # outputs so far
+            queue.previews.update(job_id, queue.path(job_id), info.tool)
+        meta = queue.previews.get(job_id)
+        if meta is None:
+            raise HTTPException(404, f"no previews of job {job_id}")
+        return {**meta, "state": info.state.value if info else None}
+
+    @app.get("/dashboard/jobs/{job_id}/{name}", dependencies=[Depends(auth)])
+    def dashboard_preview(job_id: str, name: str) -> FileResponse:
+        previews_on()
+        path = queue.previews.file(job_id, name)
+        if path is None or not path.exists():
+            raise HTTPException(404, f"no preview {name} of job {job_id}")
+        return FileResponse(path, media_type="image/webp", headers={"Cache-Control": "private, max-age=86400"})
 
     @app.post("/shutdown", dependencies=[Depends(auth)], status_code=202)
     def shutdown() -> dict:

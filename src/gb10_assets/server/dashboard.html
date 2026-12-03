@@ -67,7 +67,7 @@ tr:last-child td { border-bottom: 0; }
 #log-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
 #log-head h2 { margin: 0; }
 select { margin-left: auto; background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 3px 6px; font: inherit; font-size: 12px; }
-#log { max-height: 420px; overflow-y: auto; }
+#log { max-height: max(420px, 75vh); overflow-y: auto; }
 #log td { padding: 5px 10px; font-size: 13px; }
 #log td:first-child { white-space: nowrap; color: var(--muted); }
 .kv { display: inline-block; margin: 1px 10px 1px 0; }
@@ -82,6 +82,25 @@ select { margin-left: auto; background: var(--card); color: var(--text); border:
 #power button { margin-left: auto; background: var(--card); color: var(--bad); border: 1px solid color-mix(in srgb, var(--bad) 50%, var(--border)); border-radius: 6px; padding: 4px 12px; font: inherit; font-weight: 600; cursor: pointer; }
 #power button:hover { background: color-mix(in srgb, var(--bad) 12%, var(--card)); }
 #power button:disabled { opacity: .5; cursor: default; }
+#log tr[data-job] { cursor: pointer; }
+#log tr[data-job]:hover td { background: color-mix(in srgb, var(--accent) 5%, transparent); }
+.twisty { display: inline-block; width: 12px; color: var(--muted); }
+#log tr.job-panel > td { background: color-mix(in srgb, var(--accent) 4%, var(--card)); padding: 10px 14px 14px; }
+.prompt { white-space: pre-wrap; margin-bottom: 6px; }
+.gallery-head { font-size: 12px; font-weight: 600; color: var(--muted); margin: 10px 0 4px; }
+.gallery { display: flex; flex-wrap: wrap; gap: 10px; }
+.gallery figure { margin: 0; }
+.gallery img { display: block; max-height: 220px; max-width: 320px; border: 1px solid var(--border); border-radius: 6px; cursor: zoom-in;
+  background: repeating-conic-gradient(var(--grid) 0% 25%, transparent 0% 50%) 0 0 / 16px 16px; }
+.gallery figcaption { font-size: 11px; color: var(--muted); margin-top: 2px; max-width: 320px; overflow-wrap: anywhere; }
+.progress { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12px; }
+.progress .bar { margin-top: 0; }
+#follow-label { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 4px; cursor: pointer; }
+#lightbox { position: fixed; inset: 0; background: rgba(0,0,0,.8); display: none; align-items: center; justify-content: center; z-index: 10; cursor: zoom-out; flex-direction: column; gap: 8px; }
+#lightbox.on { display: flex; }
+#lightbox img { max-width: 95vw; max-height: 88vh; min-height: min(640px, 88vh); object-fit: contain;
+  background: repeating-conic-gradient(#444 0% 25%, #333 0% 50%) 0 0 / 16px 16px; }
+#lightbox div { color: #ddd; font-size: 13px; }
 </style>
 </head>
 <body>
@@ -131,10 +150,12 @@ select { margin-left: auto; background: var(--card); color: var(--text); border:
 
   <section class="card">
     <div id="log-head"><h2>Event log</h2><span class="muted small" id="log-note"></span>
+      <label id="follow-label" hidden><input type="checkbox" id="follow"> open the running job</label>
       <select id="log-filter"><option value="">all tools</option></select></div>
     <div id="log" class="scroll"><table><tbody id="events"></tbody></table></div>
   </section>
 </main>
+<div id="lightbox"><img alt=""><div></div></div>
 
 <script>
 "use strict";
@@ -274,13 +295,24 @@ function status(r) {
   if (r.installed === false)
     return `<span class="badge ${/another version/.test(r.problem) ? "b-bad" : "b-off"}" title="${esc(r.problem)}">${/another version/.test(r.problem) ? "outdated" : "not installed"}</span>`;
   let s;
-  if (r.running) s = `<span class="badge b-run pulse">running</span> <span class="small muted">job ${esc(r.running.id)} · ${dur(Date.now() / 1000 - r.running.started)}</span>`;
+  if (r.running) s = `<span class="badge b-run pulse">running</span> <span class="small muted">job ${esc(r.running.id)} · ${dur(Date.now() / 1000 - r.running.started)}</span>`
+    + progressBar(r.running.progress);
   else if (r.worker && !r.worker.loaded) s = `<span class="badge b-load pulse">loading</span>`;
   else if (r.worker) s = `<span class="badge b-ready">loaded</span> <span class="small muted">idle ${dur(Date.now() / 1000 - r.worker.idle_since)}</span>`;
   else s = `<span class="muted">–</span>`;
   if (r.running && r.worker && !r.worker.loaded) s = `<span class="badge b-load pulse">loading</span> <span class="small muted">for job ${esc(r.running.id)}</span>`;
   if (r.queued) s += ` <span class="badge b-off">${r.queued} queued</span>`;
   return s;
+}
+
+// the last progress bar of the job log: "step 6/13 · 9.7 s/step · 1 min 8 s left"
+function progressBar(pr) {
+  const b = pr && pr.bar;
+  if (!b) return "";
+  const rate = b.s_per_it == null ? "" : b.s_per_it >= 1 ? ` · ${b.s_per_it.toFixed(1)} s/step` : ` · ${(1 / b.s_per_it).toFixed(1)} steps/s`;
+  const left = b.eta_s != null && b.n < b.total ? ` · ${dur(b.eta_s)} left` : "";
+  return `<div class="progress"><div class="bar"><div style="width:${b.total ? b.n / b.total * 100 : 0}%"></div></div>`
+    + `<span class="muted">${b.desc ? esc(b.desc) + " " : "step "}${b.n}/${b.total}${rate}${left}</span></div>`;
 }
 
 function renderTools(rows) {
@@ -337,17 +369,138 @@ const KIND = {job_start: ["job start", ""], job_end: ["job end", ""], load_start
               load_end: ["weights loaded", "warn"], unload: ["weights released", "muted"],
               shutdown: ["shutdown", "bad"]};
 
+let eventsHtml = "";
 function renderEvents(events) {
-  const filter = $("log-filter").value;
+  const filter = $("log-filter").value, previews = lastData && lastData.server.details;
   const shown = events.filter(e => KIND[e.kind] && (!filter || e.tool === filter)).reverse();
-  $("events").innerHTML = shown.map(ev => {
+  const panelShown = new Set();
+  const html = shown.map(ev => {
     const [label, cls] = KIND[ev.kind];
     const kindCls = ev.kind === "job_end" ? (ev.state === "done" ? "ok" : ev.state === "failed" ? "bad" : "muted")
       : ev.kind === "load_end" && ev.error ? "bad" : cls;
-    return `<tr><td>${clock(Date.parse(ev.time))}</td><td class="tool">${ev.tool ? dot(ev.tool) + esc(ev.tool) : ""}</td>
-      <td class="${kindCls}" style="white-space:nowrap">${label}</td><td>${details(ev)}</td></tr>`;
+    const job = previews && ev.job ? ev.job : null, open = job && openJobs.has(job);
+    let row = `<tr${job ? ` data-job="${esc(job)}" title="${open ? "hide" : "show"} images and parameters"` : ""}><td>${clock(Date.parse(ev.time))}</td><td class="tool">${ev.tool ? dot(ev.tool) + esc(ev.tool) : ""}</td>
+      <td class="${kindCls}" style="white-space:nowrap">${job ? `<span class="twisty">${open ? "▾" : "▸"}</span>` : ""}${label}</td><td>${details(ev)}</td></tr>`;
+    if (open && !panelShown.has(job)) {  // below the newest row of the job
+      panelShown.add(job);
+      row += `<tr class="job-panel"><td colspan="4">${jobPanel(job)}</td></tr>`;
+    }
+    return row;
   }).join("") || `<tr><td class="muted">no events yet</td></tr>`;
+  if (html !== eventsHtml) $("events").innerHTML = eventsHtml = html;  // unchanged: keep the images in place
 }
+
+// ------------------------------------------------------------------------------------------- job previews
+// GET dashboard/jobs/<id>: the job's parameters and WebP previews (at most 640 px) of its input and output images,
+// kept on the server after the job itself is deleted (DASHBOARD_DETAILS=1). They need the token: fetched as blobs.
+const openJobs = new Set(), jobData = new Map(), blobs = new Map();
+const FOLLOW_KEY = "gb10-assets-follow";
+let followed = null;
+const runningJob = () => { const t = lastData && lastData.tools.find(t => t.running); return t ? t.running : null; };
+const previewKey = (job, f) => `${job}/${f.file}?${f.mtime}`;
+
+async function loadJob(job) {
+  const st = jobData.get(job) || {};
+  if (st.loading) return;
+  st.loading = true;
+  jobData.set(job, st);
+  try {
+    const r = await request("GET", `dashboard/jobs/${encodeURIComponent(job)}`);
+    if (!r) st.error = "the previews need the token";
+    else {
+      const data = await r.json();
+      const files = [...data.files.in, ...data.files.out];
+      await Promise.all(files.filter(f => !blobs.has(previewKey(job, f))).map(async f => {
+        const b = await request("GET", `dashboard/jobs/${encodeURIComponent(job)}/${encodeURIComponent(f.file)}`);
+        if (b) blobs.set(previewKey(job, f), URL.createObjectURL(await b.blob()));
+      }));
+      st.data = data;
+      st.error = null;
+    }
+  } catch (e) {
+    st.error = /^404/.test(e.message) ? "no previews of this job (older than this feature, deleted to keep the space limit, or DASHBOARD_DETAILS=0)" : `failed: ${e.message}`;
+  }
+  st.loading = false;
+  st.at = Date.now();
+  if (lastData) renderEvents(lastData.events);
+}
+
+function closeJob(job) {
+  openJobs.delete(job);
+  const st = jobData.get(job);
+  if (st && st.data) for (const f of [...st.data.files.in, ...st.data.files.out]) {
+    const k = previewKey(job, f);
+    if (blobs.has(k)) { URL.revokeObjectURL(blobs.get(k)); blobs.delete(k); }
+  }
+  jobData.delete(job);
+}
+
+function gallery(job, title, files, more) {
+  if (!files.length) return "";
+  return `<div class="gallery-head">${title}</div><div class="gallery">` + files.map(f => {
+    const src = blobs.get(previewKey(job, f));
+    return `<figure>${src ? `<img src="${src}" alt="${esc(f.name)}" data-caption="${esc(`${f.name} · ${f.width}×${f.height}`)}">` : ""}
+      <figcaption>${esc(f.name)} <span>${f.width}×${f.height}</span></figcaption></figure>`;
+  }).join("") + (more ? `<figure class="muted small">+${more} more</figure>` : "") + `</div>`;
+}
+
+function jobPanel(job) {
+  const st = jobData.get(job);
+  if (!st || (!st.data && !st.error)) return `<span class="muted small">loading…</span>`;
+  if (!st.data) return `<span class="bad small">${esc(st.error)}</span>`;
+  const d = st.data, p = d.params || {}, run = runningJob();
+  const progress = run && run.id === job && run.progress ? progressBar(run.progress)
+    + (run.progress.line ? `<div class="mono muted" style="margin-top:2px">${esc(run.progress.line)}</div>` : "") : "";
+  const rest = Object.entries(p).filter(([k]) => k !== "prompt");
+  return (p.prompt ? `<div class="prompt">${esc(p.prompt)}</div>` : "")
+    + rest.map(([k, v]) => kv(k, value(v))).join("") + progress
+    + gallery(job, "Inputs", d.files.in, d.in_more)
+    + (d.files.out.length ? gallery(job, d.state === "running" ? "Results so far" : "Results", d.files.out, d.out_more)
+      : `<div class="gallery-head">${d.state === "running" ? "no results yet" : "no image results"}</div>`);
+}
+
+// open the running job's panel (when the token is known) and close the one it opened before
+function follow() {
+  const run = runningJob();
+  if (!$("follow").checked || !run || run.id === followed) return;
+  if (lastData.server.auth && !storedToken()) return;  // no token prompt without a click
+  if (followed && openJobs.has(followed)) closeJob(followed);
+  followed = run.id;
+  openJobs.add(run.id);
+}
+
+function refreshJobs() {
+  const run = runningJob();
+  for (const job of openJobs) {
+    const st = jobData.get(job);
+    const stale = !st || (!st.loading && st.data && (st.data.state === "running" || (run && run.id === job)) && Date.now() - st.at > 3000);
+    if (stale) loadJob(job);
+  }
+}
+
+$("events").onclick = e => {
+  const img = e.target.closest(".gallery img");
+  if (img) {
+    $("lightbox").querySelector("img").src = img.src;
+    $("lightbox").querySelector("div").textContent = img.dataset.caption;
+    $("lightbox").classList.add("on");
+    return;
+  }
+  if (e.target.closest(".job-panel")) return;
+  const row = e.target.closest("tr[data-job]");
+  if (!row) return;
+  const job = row.dataset.job;
+  if (openJobs.has(job)) closeJob(job);  // the followed job stays closed: follow() opens only a new one
+  else { openJobs.add(job); loadJob(job); }
+  renderEvents(lastData.events);
+};
+$("lightbox").onclick = () => $("lightbox").classList.remove("on");
+document.addEventListener("keydown", e => { if (e.key === "Escape") $("lightbox").classList.remove("on"); });
+try { $("follow").checked = localStorage.getItem(FOLLOW_KEY) !== "0"; } catch { $("follow").checked = true; }
+$("follow").onchange = () => {
+  try { localStorage.setItem(FOLLOW_KEY, $("follow").checked ? "1" : "0"); } catch {}
+  if ($("follow").checked) { followed = null; follow(); refreshJobs(); renderEvents(lastData.events); }
+};
 
 // ------------------------------------------------------------------------------------------- shutdown
 const TOKEN_KEY = "gb10-assets-token";
@@ -356,6 +509,11 @@ function storeToken(t) { try { t ? localStorage.setItem(TOKEN_KEY, t) : localSto
 
 // a request that needs the token (GB10_ASSETS_TOKEN); asks for it once, the browser keeps it. null: no token given
 async function send(method, path, body) {
+  const r = await request(method, path, body);
+  return r && r.json();
+}
+
+async function request(method, path, body) {
   let wrong = false;
   for (;;) {
     let token = storedToken();
@@ -370,7 +528,7 @@ async function send(method, path, body) {
     const r = await fetch(path, {method, headers, body: body && JSON.stringify(body), cache: "no-store"});
     if (r.status === 401) { storeToken(""); wrong = true; continue; }
     if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
-    return r.json();
+    return r;
   }
 }
 
@@ -458,6 +616,8 @@ async function poll() {
     latest = lastData = d;
     if (d.now && d.now.mem) { renderTop(d); drawCharts(); }
     renderTools(d.tools);
+    $("follow-label").hidden = !d.server.details;
+    if (d.server.details) { follow(); refreshJobs(); }
     renderEvents(d.events);
     renderPower(d.power);
     renderUnload(d);

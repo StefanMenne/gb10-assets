@@ -14,6 +14,7 @@ from __future__ import annotations
 import ctypes
 import json
 import os
+import re
 import shutil
 import threading
 import time
@@ -92,6 +93,45 @@ class EventLog:
                     self._events.append(json.loads(line))
                 except ValueError:
                     pass
+
+
+# a tqdm line: "Loading pipeline components...:  83%|█████ | 5/6 [00:00<00:00, 13.85it/s]" or " 23%|██ | 3/13 [00:29<01:36,  9.68s/it]"
+_TQDM = re.compile(r"^(?:(?P<desc>.*?):\s*)?\d+%\|[^|]*\|\s*(?P<n>\d+)/(?P<total>\d+)\s*"
+                   r"\[(?P<elapsed>[\d:]+)<(?P<eta>[\d:?]+)(?:,\s*(?P<rate>[\d.]+)(?P<unit>s/it|it/s))?")
+LOG_TAIL_BYTES = 8192
+
+
+def _seconds(clock: str) -> int | None:
+    try:
+        return sum(int(part) * 60**i for i, part in enumerate(reversed(clock.split(":"))))
+    except ValueError:
+        return None
+
+
+def log_progress(path: Path) -> dict | None:
+    """The last progress bar and the last other line of a job log, None without either."""
+    try:
+        with open(path, "rb") as f:
+            f.seek(max(0, f.seek(0, os.SEEK_END) - LOG_TAIL_BYTES))
+            lines = f.read().decode(errors="replace").replace("\r", "\n").splitlines()
+    except OSError:
+        return None
+    bar = line = None
+    for text in reversed(lines):
+        text = text.strip()
+        if not text:
+            continue
+        m = _TQDM.match(text)
+        if m and bar is None:
+            rate = float(m["rate"]) if m["rate"] else None
+            bar = {"desc": (m["desc"] or "").strip() or None, "n": int(m["n"]), "total": int(m["total"]),
+                   "elapsed_s": _seconds(m["elapsed"]), "eta_s": _seconds(m["eta"]),
+                   "s_per_it": (rate if m["unit"] == "s/it" else 1 / rate) if rate else None}
+        elif not m and line is None:
+            line = text[:300]
+        if bar and line:
+            break
+    return {"bar": bar, "line": line} if bar or line else None
 
 
 def weight_models(install_dir: Path, tool: str) -> list[str]:
@@ -334,6 +374,10 @@ class Monitor:
             disks = dict(self._disks)
         events = self.queue.events.recent()
         overview = self.queue.overview()
+        running = overview["running"]
+        if running and self.s.dashboard_details:
+            path = self.queue.path(running["id"])
+            running["progress"] = log_progress(path / "log.txt") if path else None
         return {
             "server": {"started": self.started, "details": self.s.dashboard_details},
             "now": now, "disks": disks, "history": history,

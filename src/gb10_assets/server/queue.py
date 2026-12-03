@@ -22,6 +22,7 @@ from .. import __version__
 from ..shared.schemas import JobInfo, JobState
 from .config import Settings
 from .monitor import EventLog, summarize_params, weight_models
+from .previews import Previews
 from .runners import TOOLS, JobError, Worker, WorkerError, mem_available_gb
 
 LOG_TAIL = 20
@@ -75,6 +76,7 @@ class JobQueue:
         self._last_cleanup = 0.0
         self.s.jobs_dir.mkdir(parents=True, exist_ok=True)
         self.events = EventLog(self.s.jobs_dir / "events.jsonl")
+        self.previews = Previews(self.s.jobs_dir / "previews", self.s.dashboard_details)
         self._restore()
 
     # ------------------------------------------------------------------ public API (any thread)
@@ -210,6 +212,7 @@ class JobQueue:
             self.events.add("job_start", job=job.info.id, tool=job.info.tool,
                             waited_s=round((job.info.started_at - job.info.created_at).total_seconds(), 1),
                             params=summarize_params(job.params) if self.s.dashboard_details else None)
+            self.previews.update(job.info.id, job.path, job.info.tool, job.params)
             try:
                 outputs = self._run(job)
                 result = (JobState.done, outputs, None)
@@ -219,6 +222,8 @@ class JobQueue:
                 job.log(f"{result[0].value}: {result[2]}")
                 if not isinstance(e, JobError):  # after a job error the worker is still up with its model loaded
                     self._stop_worker("job cancelled" if cancelled else "worker failed")
+            # before the job counts as finished: the client deletes it right after fetching
+            self.previews.update(job.info.id, job.path, job.info.tool)
             with self._cond:
                 self._finish(job, *result)
                 self._running = None
@@ -227,6 +232,7 @@ class JobQueue:
                                 outputs=result[1], error=result[2])
                 if self.s.worker_idle_s <= 0 and not self._next_uses(job.info.tool):
                     self._stop_worker("no queued job for this tool")
+            self.previews.prune()
         self._stop_worker("server stopped")
 
     def _run(self, job: Job) -> list[str]:

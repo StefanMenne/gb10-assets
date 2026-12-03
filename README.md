@@ -108,8 +108,14 @@ curl http://<gb10-host>:8750/health
 - **Event log:** job start and end, loading and releasing of weights, with the job parameters when
   `DASHBOARD_DETAILS=1` (prompts cut to 160 characters, own Blender code only as its length). It is kept in
   `jobs/events.jsonl`.
+- **Job previews** (only with `DASHBOARD_DETAILS=1`): a click on a job row opens its full parameters and
+  previews of its input and output images (WebP, at most 640 px), while it runs with the outputs so far and the
+  progress of the current step bar ("step 6/13 · 9.7 s/step · 1 min 8 s left"). "open the running job" does this
+  for each new job. The previews stay in `jobs/previews/` after the client has fetched and deleted the job; above
+  200 MB in all, those of the oldest jobs are deleted.
 
-The dashboard needs no token to view; everyone who can reach the port can open it.
+The dashboard needs no token to view; everyone who can reach the port can open it. The job previews ask for
+`GB10_ASSETS_TOKEN` once.
 
 **Image studio:** `http://<gb10-host>:8750/create` (linked in the dashboard header) generates images with
 qwen-image or edits them with qwen-image-edit in the browser: prompt, size, variants, seed, input images by
@@ -227,6 +233,9 @@ about 17x slower (1 MP: ~5.5 min instead of ~19 s). The server keeps one of the 
 switching between them reloads the model (~30 s). The model works at about 1 MP; above 1.3 MP the job prints a
 warning, because quality can drop and the time grows at least with the pixel count. Every variant also gets a
 `params_<seed>.json` with all effective values and the SHA-256 of the inputs.
+Every input image is encoded at about 1 MP and adds to each step's work (three inputs: ~2.4x the time of one);
+`--input-mp 1 0.3` encodes them smaller, one value per image. Shrink only references for looks: the output follows
+a depth or pose map at the map's scale.
 
 Without installing anything, plain `curl` works too:
 
