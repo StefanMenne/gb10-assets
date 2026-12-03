@@ -34,7 +34,6 @@ speak_multilingual clones a voice into languages such as Thai, even from a refer
 Video (with sound): generate_video from text and keyframe images, audio_to_video for a given soundtrack,
 retake_video to regenerate a time range of a video. A video job takes minutes; look at the .jpg frames.
 3D: image_to_3d turns one image of an object into a textured GLB (several minutes); look at the .png render.
-retexture_model paints a new texture for a GLB from a prompt (keeps mesh, UVs and rig).
 Blender: blender runs bundled scripts or own bpy code on files (rigging, animation, texture fixes, renders).
 Tracking: track_points follows points through video frames (root motion of walk cycles, see the
 sprite-animation skill).
@@ -386,39 +385,6 @@ def build(adapter: Adapter | None = None) -> MCPServer:
                   "max_faces": max_faces, "texture_size": texture_size, "texture_guidance": texture_guidance,
                   "count": count, "seed": seed}
         return submitted(adapter.client.submit("pixal3d", params))
-
-    @tool()
-    def retexture_model(
-        model: Annotated[str, Field(description=(
-            "Local path of a GLB with one mesh, a UV map and one base color texture (e.g. from image_to_3d, "
-            "also after rigging)"))],
-        prompt: Annotated[str, Field(description=(
-            "English description of how the object should look: colors, materials, patterns, details per part "
-            "(e.g. 'a medieval queen, red velvet dress with gold trim, blond braided hair, golden crown with "
-            "rubies'); describe the object, not the lighting"))],
-        views: Annotated[int, Field(description="Cameras around the object (4-8)")] = 6,
-        top: Annotated[bool, Field(description="One more view from above")] = True,
-        texture_size: Annotated[int, Field(description="Texture size: 1024, 2048 or 4096")] = 2048,
-        upscale: Annotated[bool, Field(description="SeedVR2 2x upscaling of every view before baking "
-                                                   "(sharper, a bit slower)")] = True,
-        control_strength: Annotated[float, Field(description=(
-            "0.3-1: how closely the paint follows the model's shape; lower gives more freedom"))] = 0.9,
-        delight: Annotated[float, Field(description="0-1: how much painted lighting to remove")] = 1.0,
-        reset_pbr: Annotated[bool, Field(description=(
-            "Drop the old metallic-roughness map (it belongs to the old paint)"))] = True,
-        count: Annotated[int, Field(description="Number of variants in this job (1-4)")] = 1,
-        seed: Annotated[int | None, Field(description="Start seed; variants use seed..seed+count-1")] = None,
-    ) -> dict:
-        """Paint a new base color texture for a 3D model from a text prompt, on the model's own UVs: the views
-        around the model are painted one after another with Qwen-Image-2512 and a depth ControlNet, each only
-        filling what earlier views have not seen, then their lighting is removed and they are baked into the
-        texture. Mesh, UVs, normal map, rig and animations stay. Outputs model_<seed>.glb, model_<seed>.png (4
-        renders: look at it), views_<seed>.png (the painted views) and texture_<seed>.png. Takes ~5 minutes (~2
-        without upscale). Returns a job_id."""
-        params = {"model": model, "prompt": prompt, "views": views, "top": top, "texture_size": texture_size,
-                  "upscale": upscale, "control_strength": control_strength, "delight": delight,
-                  "reset_pbr": reset_pbr, "count": count, "seed": seed}
-        return submitted(adapter.client.submit("retexture", params))
 
     @tool()
     def remove_background(

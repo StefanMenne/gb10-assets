@@ -304,35 +304,6 @@ class ImageTo3D(JobRequest):
     count: Annotated[int, Field(ge=1, le=4, description="Number of variants (seeds seed..seed+count-1)")] = 1
 
 
-class Retexture(JobRequest):
-    """Paint a new base color texture for a 3D model from a text prompt, on the model's own UVs (Qwen-Image-2512
-    with a depth ControlNet, run by ComfyUI; Blender for the geometry). The views are painted one after another,
-    each inpainting only what the earlier ones have not seen, so they stay consistent; their lighting is
-    removed before baking. Mesh, UVs, normal map, rig and animations stay unchanged."""
-
-    tool: ClassVar[str] = "retexture"
-    input_fields: ClassVar[tuple[str, ...]] = ("model",)
-
-    model: FileName = Field(description="GLB with one mesh, a UV map and one base color texture (e.g. from "
-                                        "image_to_3d, also rigged)")
-    prompt: str = Field(min_length=1, max_length=4000, description=(
-        "What the object looks like: colors, materials, patterns, details; describe the object, not the lighting"))
-    views: int = Field(6, ge=4, le=8, description="Cameras around the object, alternately left and right of the "
-                                                  "front")
-    top: bool = Field(True, description="One more view from above (heads, hats, the top of objects)")
-    texture_size: Literal[1024, 2048, 4096] = Field(2048, description="Side of the new base color texture")
-    upscale: bool = Field(True, description="SeedVR2 upscales every view 2x before baking: sharper textures, "
-                                            "~20 s more per view")
-    control_strength: float = Field(0.9, ge=0.3, le=1.0, description=(
-        "How closely the painted views follow the model's depth: lower gives the model more freedom, but paint "
-        "can slip off the geometry"))
-    delight: float = Field(1.0, ge=0.0, le=1.0, description="Remove the painted lighting: 1 fully, 0 not at all")
-    reset_pbr: bool = Field(True, description=(
-        "Drop the old metallic-roughness map (it belongs to the old paint): metallic 0, roughness 0.8"))
-    seed: Seed | None = None
-    count: Annotated[int, Field(ge=1, le=4, description="Number of variants (seeds seed..seed+count-1)")] = 1
-
-
 class RemoveBackground(JobRequest):
     """BiRefNet-matting (run by ComfyUI): cut the main object out of images with soft edges, at their full
     resolution. Per image <stem>_cutout.png with a transparent background, optionally <stem>_mask.png."""
@@ -391,6 +362,9 @@ BLENDER_SCRIPTS = {
     "tex_bump": "model.glb bump.png [--detail 1] [--invert] [--glb out.glb] [--depth 0.004] [--preview out.png]: "
                 "bump map from the texture's fine contours (eyes, ornaments, hair) for rendering with any other "
                 "material; --glb adds it into the model's normal map",
+    "uv_rescale": "in.glb out.glb (--region x0,x1,y0,y1,z0,z1 | --faces faces.json) [--share 0.2] [--size N] "
+                  "[--layout layout.png]: give a part (the head) a larger share of the texture: its UV islands "
+                  "scaled up, all packed anew, every map carried over",
     "talk_video": "rig.blend voice.wav out.mp4 [--mode fast|slow]: video of a rig_quadruped figure speaking "
                   "the recording (jaw follows the loudness)",
     "depth_video": "rigged.glb depth.mp4 [--action Walk] [--seconds 5] [--res 1024x1024] [--fill 0.78] [--turn 0] "
@@ -424,7 +398,7 @@ class BlenderScript(JobRequest):
 
 REQUESTS: dict[str, type[JobRequest]] = {
     m.tool: m for m in (GenerateImage, EditImage, Speak, SpeakMultilingual, GenerateSound, GenerateVideo, ImageTo3D,
-                        Retexture, RemoveBackground, TrackPoints, BlenderScript)}
+                        RemoveBackground, TrackPoints, BlenderScript)}
 
 
 class SubmitJob(BaseModel):

@@ -29,10 +29,9 @@ minutes). Check the `.png` render: is the back plausible, are legs separate?
 matters). Then, as needed:
 
 - `tex_adjust` with `--metal 0` when the render looks metallic, `--whiten box` for an invented back
-- `retexture_model` when the texture as a whole is wrong (blurry or invented back, baked-in light and shadows,
-  wrong colors) or the user wants another look for the same shape: paints a new, consistent texture from a
-  prompt on the model's UVs (a few minutes); describe colors and materials per part, not the lighting. Check
-  `views_<seed>.png` and the render; it also works on a rigged GLB
+- the texture-refine skill when the texture is blurry, blotchy or the face is poor: repaints views of the
+  model with edit_image and projects them back onto its UVs (also on a rigged GLB); with `uv_rescale` first
+  when the head has too small a share of the texture
 - `tex_eyes` (painted eyes) or `tex_eyecover` + `eye_geo` (eyes as geometry) when the eyes look wrong
 - `tex_bump` when the figure is rendered with its own material instead of the texture (wood, stone, clay):
   turns the fine contours of the texture (eyes, ornaments, hair strands) into a bump map PNG for the material's

@@ -15,7 +15,6 @@
     gb10-assets control-video "prompt" -c depth.mp4 -o DIR [-i first.png] [-s 0.8] [-n 2] [--frames]
     gb10-assets retake in.mp4 "prompt" --start 2 --end 4 -o DIR [--regenerate video|audio]
     gb10-assets 3d object.png -o DIR [--model trellis2] [--faces 50000] [--texture 2048] [--keep-background]
-    gb10-assets retexture model.glb "prompt" -o DIR [--views 6] [--no-top] [--texture 2048] [--no-upscale]
     gb10-assets cutout image.png [image2.png ...] -o DIR [--mask]
     gb10-assets track FRAMES_DIR -q queries.json -o DIR [--resolution 256]   (or several PNG files)
     gb10-assets blender [FILE ...] (--script NAME | --code FILE.py) -o DIR [-- ARGS ...]   (--list: the scripts)
@@ -199,20 +198,6 @@ def main(argv: list[str] | None = None) -> None:
     d3.add_argument("-n", "--count", type=int, default=1)
     d3.add_argument("--seed", type=int)
 
-    rx = sub.add_parser("retexture", parents=[gen],
-                        help="paint a new texture for a GLB from a prompt, on its own UVs (Qwen-Image + ControlNet)")
-    rx.add_argument("model", help="GLB with one mesh, UVs and a base color texture")
-    rx.add_argument("prompt", help="what the object looks like (colors, materials, patterns)")
-    rx.add_argument("--views", type=int, default=6, help="cameras around the object (4-8)")
-    rx.add_argument("--no-top", action="store_true", help="no extra view from above")
-    rx.add_argument("--texture", type=int, choices=[1024, 2048, 4096], default=2048, help="texture size")
-    rx.add_argument("--no-upscale", action="store_true", help="no SeedVR2 2x upscaling of the views (faster)")
-    rx.add_argument("--strength", type=float, default=0.9, help="0.3-1, how closely the paint follows the depth")
-    rx.add_argument("--delight", type=float, default=1.0, help="0-1, how much painted lighting to remove")
-    rx.add_argument("--keep-pbr", action="store_true", help="keep the old metallic-roughness map")
-    rx.add_argument("-n", "--count", type=int, default=1)
-    rx.add_argument("--seed", type=int)
-
     co = sub.add_parser("cutout", parents=[gen], help="remove the background of images, PNG with alpha (BiRefNet-matting)")
     co.add_argument("images", nargs="+")
     co.add_argument("--mask", action="store_true", help="also save the mask")
@@ -319,12 +304,6 @@ def main(argv: list[str] | None = None) -> None:
                                              "model": a.model, "resolution": a.resolution, "max_faces": a.faces,
                                              "texture_size": a.texture,
                                              "texture_guidance": a.texture_guidance, "count": a.count, "seed": a.seed})
-        elif a.cmd == "retexture":
-            _submit_and_fetch(a, "retexture", {"model": a.model, "prompt": a.prompt, "views": a.views,
-                                               "top": not a.no_top, "texture_size": a.texture,
-                                               "upscale": not a.no_upscale, "control_strength": a.strength,
-                                               "delight": a.delight, "reset_pbr": not a.keep_pbr,
-                                               "count": a.count, "seed": a.seed})
         elif a.cmd == "cutout":
             _submit_and_fetch(a, "birefnet", {"images": a.images, "mask": a.mask})
         elif a.cmd == "track":
