@@ -361,9 +361,12 @@ def build(adapter: Adapter | None = None) -> MCPServer:
     @tool()
     def image_to_3d(
         image: Annotated[str, Field(description=(
-            "Local path of an image of one object, ideally on a plain background; generate one first if needed"))],
-        remove_background: Annotated[bool, Field(description="Cut the object out first; False only for an image "
-                                                             "with a clean black or transparent background")] = True,
+            "Local path of an image of one object, ideally on a plain background; generate one first if needed. "
+            "Best a three-quarter front view with the camera level at the object's mid-height; with views the "
+            "straight front view"))],
+        remove_background: Annotated[bool, Field(description="Cut the object out first (also the views); False "
+                                                             "only for images with a clean black or transparent "
+                                                             "background")] = True,
         model: Annotated[str, Field(description=(
             "pixal3d (default): the shape follows the image pixel-aligned, in its camera perspective; trellis2: "
             "TRELLIS.2, without the camera"))] = "pixal3d",
@@ -376,14 +379,27 @@ def build(adapter: Adapter | None = None) -> MCPServer:
             "and sharper patterns (e.g. as the source of a tex_bump bump map), but oversaturated colors"))] = 1.0,
         count: Annotated[int, Field(description="Number of variants in this job (1-4)")] = 1,
         seed: Annotated[int | None, Field(description="Start seed; variants use seed..seed+count-1")] = None,
+        left: Annotated[str | None, Field(description=(
+            "Optional views (Pixal3D multi-view, not with trellis2): local path of a view of the object's left "
+            "side, it faces the left edge of the picture"))] = None,
+        back: Annotated[str | None, Field(description="Optional view from behind")] = None,
+        right: Annotated[str | None, Field(description=(
+            "Optional view of the object's right side, it faces the right edge of the picture"))] = None,
     ) -> dict:
         """Create a textured 3D model from one image with Pixal3D (TRELLIS.2 based): the shape follows the image,
-        in the photo's camera perspective. Outputs model_<seed>.glb (PBR: base color, metallic, roughness, normal,
-        occlusion) and model_<seed>.png, a render of it. Runs Comfy-Org's ComfyUI template "Pixal3D & TRELLIS.2:
-        Image to Model". Takes ~2-4 minutes per variant (longer for large, detailed objects). Returns a job_id."""
+        in the photo's camera perspective. Pixal3D assumes a level camera: a view from above tilts the model, and a
+        straight front view leaves the depth to guess (parts pointing at the camera, a forward lean, a train come
+        out wrong). So give a three-quarter front view at the object's mid-height; the model is then turned as in
+        the image: turn it to the front with the blender script glb_post --yaw (--level for a tilted base).
+        With left/back/right views (front = image, all level and at the same scale, e.g. made with edit_image) the
+        model faces the front by itself and its back is seen instead of invented, but views that contradict each
+        other in details blur them (face, crown): see the game-figure skill for when to use them.
+        Outputs model_<seed>.glb (PBR: base color, metallic, roughness, normal, occlusion) and model_<seed>.png, a
+        render of it. Runs Comfy-Org's ComfyUI template "Pixal3D & TRELLIS.2: Image to Model". Takes ~2-4 minutes
+        per variant (longer for large, detailed objects). Returns a job_id."""
         params = {"image": image, "remove_background": remove_background, "model": model, "resolution": resolution,
                   "max_faces": max_faces, "texture_size": texture_size, "texture_guidance": texture_guidance,
-                  "count": count, "seed": seed}
+                  "count": count, "seed": seed, "left": left, "back": back, "right": right}
         return submitted(adapter.client.submit("pixal3d", params))
 
     @tool()

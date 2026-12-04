@@ -73,6 +73,25 @@ def test_request_inputs(run_py):
     assert wf["288"]["inputs"]["value"] == 2048 and wf["12"]["inputs"]["cfg"] == 2.5
 
 
+def test_views(run_py):
+    single = run_py.workflow("in.png", 42, {})
+    wf = run_py.workflow("in.png", 42, {"remove_background": False}, views={"left": "l.png", "back": "b.png"})
+    cond = wf["298"]
+    assert cond["class_type"] == "Pixal3DMultiViewConditioning" and cond["inputs"]["fov"] == 20
+    assert cond["inputs"]["front"] == ["302", 0] and "right" not in cond["inputs"]
+    assert wf["319"]["inputs"]["unet_name"] == run_py.MULTIVIEW and wf["316"]["inputs"]["value"] is False
+    crop = wf[cond["inputs"]["left"][0]]["inputs"]
+    assert {k: v for k, v in crop.items() if k not in ("images", "masks")} == {
+        k: v for k, v in wf["312"]["inputs"].items() if k not in ("images", "masks")}
+    assert wf[crop["images"][0]]["inputs"]["image"] == "l.png"
+    assert wf[crop["masks"][0]]["inputs"]["switch"] is False   # the views follow remove_background
+    # MoGe only estimates the single view's field of view; everything else is the single-view workflow
+    assert not {"55", "56", "242"} & set(wf) and {"55", "56", "242"} <= set(single)
+    for nid, node in single.items():
+        if nid not in ("298", "319", "248", "55", "56", "242"):
+            assert wf[nid] == node, nid
+
+
 def test_files_are_the_templates_models(run_py):
     loaders = {"VAELoader": "vae_name", "CLIPVisionLoader": "clip_name", "UNETLoader": "unet_name",
                "LoadMoGeModel": "model_name", "LoadBackgroundRemovalModel": "bg_removal_name"}

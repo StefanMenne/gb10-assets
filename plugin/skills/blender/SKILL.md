@@ -17,7 +17,7 @@ arguments, so a first try with the obvious arguments is fine.
 
 | Need | Script |
 |---|---|
-| put a generated model on the ground, centre, scale, smaller textures | `glb_post` |
+| put a generated model on the ground, turn it to face the front (`--yaw`), level a tilted base (`--level`), centre, scale, smaller textures | `glb_post` |
 | look at a model or an animation frame | `preview` (`--views 4`, `--action Walk --frame 6`) |
 | rig and animate | `rig_quadruped`, `rig_biped`, `rig_hop` (see the game-figure skill) |
 | texture: recolor, remove metal, whiten an invented back | `tex_adjust` |

@@ -12,9 +12,17 @@ files of one figure in one directory and look at every image with the Read tool 
 
 Skip if the user gives one. `generate_image` with `count` 4, one call:
 
-- the whole figure, standing, uncropped, in a view that shows its shape, plain light background, soft even light
+- the whole figure, standing, uncropped, about 80 % of the image height, plain light background, soft even light
+- **as a rule a three-quarter front view**: turned about 30-45 degrees, camera level at the figure's mid-height,
+  not from above ("seen in three-quarter view from the front, turned about 35 degrees, camera level at the
+  figure's mid-height")
 - no props that touch the body, legs apart and visible, mouth closed
 - name the style ("stylized low-poly", "plush toy", "clay figure") so the texture fits the game
+
+Why the view matters: `image_to_3d` assumes a level camera and builds the model exactly as the image shows it.
+From above, the model comes out tilted. Straight from the front it has to guess the depth: a forward lean, a
+train, a ramp or a spear pointing at the camera come out flat, missing or wrong. The three-quarter view shows
+the depth. When the user gives a straight front view or one from above, offer to turn it with `edit_image` first.
 
 Show the sheet to the user and let them pick; fix details with `edit_image` instead of generating anew.
 
@@ -23,10 +31,31 @@ Show the sheet to the user and let them pick; fix details with `edit_image` inst
 `image_to_3d` with `max_faces` 10000-50000 and `texture_size` 2048 for game assets (~2-4
 minutes). Check the `.png` render: is the back plausible, are legs separate?
 
+A model that is tilted or leans, has a warped structure, or a missing or flat part is a problem of the image,
+not of the seed. Try at most one more seed, then change the image instead of trying more seeds or `trellis2`:
+a three-quarter view at mid-height if it was not one; if it was, after repeated failures try another view
+(the other side, a smaller or larger turn, the camera a bit lower) or views (below). Show the new image to the
+user before the next `image_to_3d`.
+
+**Views** (`left`, `back`, `right`, optional): further images of the figure, 90 degrees apart, with `image` as the
+straight front view, all with the camera level at mid-height and the figure at the same size. Make them from the
+chosen image with `edit_image` ("seen exactly from her left side in profile, facing the left edge of the picture";
+"seen straight from behind"). The model then faces the front by itself and its back is seen, not invented. But
+the views must agree: details that differ between them (a crown, the face) come out blurred, sharper from a
+single three-quarter view, and a variant takes about 1.5 times as long. Use views when the back or the depth
+matters more than fine detail at the front, or when single images keep failing; otherwise one three-quarter
+image.
+
 ## 3. Clean up
 
 `blender` with `script` `glb_post`, args `[model.glb, figure.glb]` (add `--height` in metres if the size
-matters). Then, as needed:
+matters). The model is turned as in the image: from a three-quarter image add `--yaw` with the turn, positive
+when the figure faces the left edge of the picture (`--yaw 35`), negative when it faces the right edge
+(`--yaw -35`); the real turn is often larger than the prompt asked for (40-50 for "35 degrees"). Not needed with
+views. `--level` stands a tilted model (image from above) flat on its base: only
+for objects that stand flat, not for a figure in a walking pose. Check with `preview` that the figure faces the
+front (the first two views show it from front-left and front-right alike); later steps (rig, preview,
+texture-refine, depth_video) expect that. Then, as needed:
 
 - `tex_adjust` with `--metal 0` when the render looks metallic, `--whiten box` for an invented back
 - the texture-refine skill when the texture is blurry, blotchy or the face is poor: repaints views of the

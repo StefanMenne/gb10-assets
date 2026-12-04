@@ -30,7 +30,7 @@ none yet. Reuse an existing asset as input of `edit_image` to match its look.
 ## Prompts by asset type
 
 Prompts are English: content first, then style, then composition and light. Choose view and background for
-what the asset is used for; there is no default view.
+what the asset is used for; there is no default view, except for start images of 3D models (below).
 
 | Asset | What to say | Size |
 |---|---|---|
@@ -90,7 +90,8 @@ input at about 1 MP. Measured with Lightning (4 steps), one variant, 672x1568 ou
 
 ## For later steps
 
-- 3D (`image_to_3d`): exactly one object, whole and uncropped, plain background, no floor shadows; the model
-  follows the camera perspective of the image (see the game-figure skill)
+- 3D (`image_to_3d`): exactly one object, whole and uncropped, plain background, no floor shadows; as a rule a
+  three-quarter front view with the camera level at the object's mid-height: the model follows the camera of the
+  image, from above it comes out tilted, straight from the front it loses depth (see the game-figure skill)
 - video start frame or keyframes: the video's aspect ratio (default 1536x1024), the same style line and seed for
   every keyframe, change only what moves (see the video skill)

@@ -217,6 +217,8 @@ def test_image_to_3d():
     assert (r.remove_background, r.model, r.resolution, r.max_faces, r.texture_size, r.texture_guidance, r.count) == (
         True, "pixal3d", None, 700_000, 4096, 1.0, 1)
     assert r.input_files() == ["chair.png"] and REQUESTS["pixal3d"] is ImageTo3D
+    r = ImageTo3D(image="front.png", left="l.png", right="r.png")
+    assert r.input_files() == ["front.png", "l.png", "r.png"] and r.back is None
 
 
 @pytest.mark.parametrize("params", [
@@ -228,6 +230,8 @@ def test_image_to_3d():
     {"image": "a.png", "texture_guidance": 0.5},
     {"image": "a.png", "texture_guidance": 6},
     {"image": "a.png", "prompt": "x"},
+    {"image": "a.png", "back": "b.png", "model": "trellis2"},
+    {"image": "a.png", "left": "../l.png"},
 ])
 def test_image_to_3d_invalid(params):
     with pytest.raises(ValidationError):

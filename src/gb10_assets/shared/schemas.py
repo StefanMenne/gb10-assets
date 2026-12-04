@@ -282,12 +282,17 @@ class GenerateVideo(JobRequest):
 class ImageTo3D(JobRequest):
     """Pixal3D (on TRELLIS.2, run by ComfyUI with Comfy-Org's image-to-model template): one image to a textured
     3D model (GLB with PBR materials). The shape follows the image pixel-aligned, in the camera perspective of
-    the photo."""
+    the photo; optionally with further views of the object (Pixal3D multi-view)."""
 
     tool: ClassVar[str] = "pixal3d"
-    input_fields: ClassVar[tuple[str, ...]] = ("image",)
+    input_fields: ClassVar[tuple[str, ...]] = ("image", "left", "back", "right")
 
-    image: FileName = Field(description="One object, ideally on a plain background")
+    image: FileName = Field(description="One object, ideally on a plain background; with views: its front view")
+    left: FileName | None = Field(None, description="Optional view of the object's left side (it faces the left "
+                                                    "edge of the picture), 90 degrees from the image")
+    back: FileName | None = Field(None, description="Optional view from behind")
+    right: FileName | None = Field(None, description="Optional view of the object's right side (it faces the "
+                                                     "right edge of the picture)")
     remove_background: bool = Field(True, description="Cut the object out first (BiRefNet); off for images that "
                                                       "already have a transparent or clean black background")
     model: Literal["pixal3d", "trellis2"] = Field("pixal3d", description=(
@@ -302,6 +307,12 @@ class ImageTo3D(JobRequest):
         "2-3 more contrast and sharper patterns, but also oversaturated colors"))
     seed: Seed | None = None
     count: Annotated[int, Field(ge=1, le=4, description="Number of variants (seeds seed..seed+count-1)")] = 1
+
+    @model_validator(mode="after")
+    def _views_need_pixal3d(self):
+        if self.model == "trellis2" and (self.left or self.back or self.right):
+            raise ValueError("views (left, back, right) work only with model pixal3d")
+        return self
 
 
 class RemoveBackground(JobRequest):
@@ -342,8 +353,9 @@ class TrackPoints(JobRequest):
 
 # tools/blender/scripts/<name>.py (tests check that both agree); usage and options in each script's docstring
 BLENDER_SCRIPTS = {
-    "glb_post": "in.glb out.glb [--height M] [--emission 0.5] [--tex 1024]: stand a generated model on the "
-                "ground, centre and scale it, brighten it for unlit viewers, shrink its textures",
+    "glb_post": "in.glb out.glb [--yaw DEG] [--level] [--height M] [--emission 0.5] [--tex 1024]: turn a "
+                "generated model to face the front (--yaw) or level its base (--level), stand it on the ground, "
+                "centre and scale it, brighten it for unlit viewers, shrink its textures",
     "preview": "model.glb out.png [--views 4] [--action Walk --frame 6]: render the model from several sides "
                "(EEVEE) into one image",
     "rig_quadruped": "in.glb out.glb --landmarks giraffe|pony|sheep|FILE.json: four-legged rig with animations "

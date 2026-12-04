@@ -195,6 +195,9 @@ def main(argv: list[str] | None = None) -> None:
     d3.add_argument("--texture-guidance", type=float, default=1.0,
                     help="1-5, how strongly the texture follows the image (2-3: more contrast, oversaturated)")
     d3.add_argument("--keep-background", action="store_true", help="do not cut the object out first")
+    for side, where in (("left", "its left side, facing the left edge of the picture"), ("back", "behind"),
+                        ("right", "its right side, facing the right edge of the picture")):
+        d3.add_argument(f"--{side}", help=f"view of the object from {where} (Pixal3D multi-view; image = front)")
     d3.add_argument("-n", "--count", type=int, default=1)
     d3.add_argument("--seed", type=int)
 
@@ -303,7 +306,8 @@ def main(argv: list[str] | None = None) -> None:
             _submit_and_fetch(a, "pixal3d", {"image": a.image, "remove_background": not a.keep_background,
                                              "model": a.model, "resolution": a.resolution, "max_faces": a.faces,
                                              "texture_size": a.texture,
-                                             "texture_guidance": a.texture_guidance, "count": a.count, "seed": a.seed})
+                                             "texture_guidance": a.texture_guidance, "count": a.count, "seed": a.seed,
+                                             "left": a.left, "back": a.back, "right": a.right})
         elif a.cmd == "cutout":
             _submit_and_fetch(a, "birefnet", {"images": a.images, "mask": a.mask})
         elif a.cmd == "track":

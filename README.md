@@ -30,7 +30,7 @@ The server's [dashboard](#dashboard) shows GPU, memory and tool state and an eve
 | `confucius-tts` | [Confucius4-TTS](https://huggingface.co/netease-youdao/Confucius4-TTS) | cross-lingual voice cloning (e.g. a German voice speaking Thai); 14 languages incl. th, vi, id, ms | Apache-2.0 | ~6 GB | `gb10-assets speak-multilingual` |
 | `moss-sfx` | [MOSS-SoundEffect v2.0](https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0) | sound effects and ambience from an English or Chinese prompt, 48 kHz mono, up to 30 s; every clip takes ~37 s, whatever its length | Apache-2.0 | ~11 GB | `gb10-assets sfx` |
 | `ltx-video` | [LTX-2.5](https://huggingface.co/Lightricks/LTX-2.5) 22B distilled, NVFP4 | video with sound from text or keyframe images, video for an audio track, motion from a control video (depth, edges, pose; Union Control IC-LoRA), retake of a time range | [LTX-2.x Community](https://github.com/Lightricks/LTX-2/blob/main/LICENSE-2_x)¹ | ~50 GB | `gb10-assets video`, `audio-to-video`, `control-video`, `retake` |
-| `pixal3d` | [Pixal3D](https://huggingface.co/Comfy-Org/Pixal3D) (on TRELLIS.2), run by [ComfyUI](https://github.com/Comfy-Org/ComfyUI) with Comfy-Org's template "Pixal3D & TRELLIS.2: Image to Model" | one image to a textured 3D model: GLB with PBR maps (base color, metallic, roughness, normal, occlusion); `--model trellis2`: the template's TRELLIS.2 path | MIT² | ~13 GB | `gb10-assets 3d` |
+| `pixal3d` | [Pixal3D](https://huggingface.co/Comfy-Org/Pixal3D) (on TRELLIS.2), run by [ComfyUI](https://github.com/Comfy-Org/ComfyUI) with Comfy-Org's template "Pixal3D & TRELLIS.2: Image to Model" | one image to a textured 3D model: GLB with PBR maps (base color, metallic, roughness, normal, occlusion); `--left/--back/--right`: further views (Pixal3D multi-view); `--model trellis2`: the template's TRELLIS.2 path | MIT² | ~19 GB | `gb10-assets 3d` |
 | `birefnet` | [BiRefNet-matting](https://huggingface.co/ZhengPeng7/BiRefNet-matting), run by [ComfyUI](https://github.com/Comfy-Org/ComfyUI) | remove the background: PNG with soft alpha (hair, fur, motion blur) at the image's full resolution, optionally the mask | MIT² | ~0.9 GB | `gb10-assets cutout` |
 | `tapnet` | [TAPNet BootsTAPIR](https://github.com/google-deepmind/tapnet) (Google DeepMind) | track points through video frames, also through short occlusions: root motion of walk cycles (sprite-animation skill) | Apache-2.0 | ~0.2 GB | `gb10-assets track` |
 | `blender` | [Blender](https://www.blender.org) 5.2 as a Python module (bpy), Cycles and EEVEE on the GPU | Python scripts on 3D models: bundled ones for rigging and animating figures, texture and eye fixes, previews, depth videos and videos of talking figures, or own code | GPL-3.0³ | none (1.9 GB installed) | `gb10-assets blender` |
@@ -89,7 +89,7 @@ Bundled Blender scripts (`--script NAME`; `gb10-assets blender --list` prints th
 
 | Script | Does |
 |---|---|
-| `glb_post` | stand a generated model on the ground, centre and scale it, brighten it for unlit viewers, shrink its textures |
+| `glb_post` | turn a generated model to face the front (`--yaw`) or level its base (`--level`), stand it on the ground, centre and scale it, brighten it for unlit viewers, shrink its textures |
 | `preview` | render the model from several sides (EEVEE) into one image, also a frame of an animation |
 | `rig_biped` | two-legged rig (IK legs) with animations Idle, Walk |
 | `rig_quadruped` | four-legged rig with animations Idle, Nod, Talk, Walk |
@@ -273,6 +273,7 @@ gb10-assets retake clip.mp4 "the fox jumps over a log" --start 2 --end 4 -o ~/gb
 gb10-assets control-video "a plush rabbit in a studio" -c depth.mp4 -i rabbit.png -o ~/gb10-videos # motion of depth.mp4
 gb10-assets 3d chair.png -o ~/gb10-3d                                                          # image to GLB
 gb10-assets 3d chair.png --faces 50000 --texture 2048 -o ~/gb10-3d                             # game-ready
+gb10-assets 3d front.png --left left.png --back back.png --right right.png -o ~/gb10-3d        # several views
 gb10-assets cutout fox.png knight.jpg -o ~/gb10-images                                          # transparent background
 gb10-assets track frames/ -q queries.json -o ~/gb10-track                                       # point tracks (sprites.py queries)
 gb10-assets blender fox.glb --script rig_hop -o ~/gb10-3d -- fox.glb fox_rigged.glb               # animated GLB
