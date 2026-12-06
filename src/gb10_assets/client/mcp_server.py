@@ -373,7 +373,7 @@ def build(adapter: Adapter | None = None) -> MCPServer:
         resolution: Annotated[int | None, Field(description="Voxels of the shape: 1536 (default), 2048 (more "
                                                             "detail, slower) or 1024")] = None,
         max_faces: Annotated[int, Field(description="Faces of the mesh (10000-2000000); lower for game assets")] = 700_000,
-        texture_size: Annotated[int, Field(description="PBR texture size: 1024, 2048 or 4096")] = 4096,
+        texture_size: Annotated[int, Field(description="PBR texture size: 1024, 2048 or 4096")] = 2048,
         texture_guidance: Annotated[float, Field(description=(
             "1-5: how strongly the texture follows the image; 1 (default) as in the original, 2-3 more contrast "
             "and sharper patterns (e.g. as the source of a tex_bump bump map), but oversaturated colors"))] = 1.0,

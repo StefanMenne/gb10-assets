@@ -191,7 +191,7 @@ def main(argv: list[str] | None = None) -> None:
                     help="pixal3d: pixel-aligned to the image; trellis2: TRELLIS.2")
     d3.add_argument("--resolution", type=int, choices=[1024, 1536, 2048], help="voxels, default 1536")
     d3.add_argument("--faces", type=int, default=700_000, help="faces of the mesh")
-    d3.add_argument("--texture", type=int, choices=[1024, 2048, 4096], default=4096, help="texture map size")
+    d3.add_argument("--texture", type=int, choices=[1024, 2048, 4096], default=2048, help="texture map size")
     d3.add_argument("--texture-guidance", type=float, default=1.0,
                     help="1-5, how strongly the texture follows the image (2-3: more contrast, oversaturated)")
     d3.add_argument("--keep-background", action="store_true", help="do not cut the object out first")

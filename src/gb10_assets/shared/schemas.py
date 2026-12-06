@@ -301,7 +301,7 @@ class ImageTo3D(JobRequest):
     resolution: Literal[1024, 1536, 2048] | None = Field(None, description="Voxel resolution of the shape, "
                                                                            "default 1536 (the template's)")
     max_faces: int = Field(700_000, ge=10_000, le=2_000_000, description="Faces of the exported mesh")
-    texture_size: Literal[1024, 2048, 4096] = Field(4096, description="Side of the PBR texture maps")
+    texture_size: Literal[1024, 2048, 4096] = Field(2048, description="Side of the PBR texture maps")
     texture_guidance: float = Field(1.0, ge=1.0, le=5.0, description=(
         "How strongly the texture follows the image (CFG of the texture step): 1 = none, as in the original; "
         "2-3 more contrast and sharper patterns, but also oversaturated colors"))
