@@ -1,3 +1,3 @@
 """Self-hosted generative asset pipeline for NVIDIA GB10 systems."""
 
-__version__ = "3.6.1"
+__version__ = "3.6.2"
