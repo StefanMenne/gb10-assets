@@ -143,6 +143,7 @@ def test_video_modes():
     control = GenerateVideo(prompt="x", control_video="depth.mp4", images=["first.png"], control_strength=0.7)
     assert control.input_files() == ["first.png", "depth.mp4"]
     assert REQUESTS["ltx-video"] is GenerateVideo
+    GenerateVideo(prompt="x", enhance_prompt=False)  # older clients still send it
 
 
 @pytest.mark.parametrize("params", [
@@ -166,6 +167,7 @@ def test_video_modes():
     {"prompt": "x", "control_video": "d.mp4", "duration_s": 4},
     {"prompt": "x", "control_video": "d.mp4", "control_strength": 0},
     {"prompt": "x", "control_strength": 0.7},  # strength without control video
+    {"prompt": "x", "enhance_prompt": True},  # removed in 3.6.2
 ])
 def test_video_invalid(params):
     with pytest.raises(ValidationError):

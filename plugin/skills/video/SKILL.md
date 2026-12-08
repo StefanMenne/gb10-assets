@@ -23,11 +23,44 @@ you cannot play the mp4.
 
 ## Prompts
 
-English, flowing sentences, in this order: subject and look, action over time, camera ("slow dolly in",
-"handheld, follows the fox"), light and mood, then sound: ambience, effects and dialogue in quotes
-("she says: \"We have to go.\""). The audio is generated from the prompt, so describe it.
-With keyframe images, describe the motion between them, not the images. `enhance_prompt` expands a short
-prompt.
+LTX-2.5 was trained on long, objective captions of real videos; a prompt written like such a caption works
+much better than a short wish or a list of keywords. Turn the user's request into one (rules distilled from
+Lightricks' own prompt-rewriting instructions):
+
+- English, one continuous paragraph of about 150-220 words; no lists, labels ("Audio:"), timestamps or cuts
+- start with the subject or action itself, not "The scene opens…", "We see…", "There is…"
+- describe what is visible and audible, not feelings: "his eyebrows angle downward and his lips are pressed
+  together", not "he looks sad"
+- concrete look: setting, materials, textures, colors, light, positions; people with apparent age, build, hair,
+  clothing and posture, kept consistent when there are several
+- in the prose, exactly one shot type (extreme wide / wide / medium / medium close-up / close-up / extreme
+  close-up), the camera motion ("the camera slowly dollies in"; if none, "the camera remains static") and the
+  viewpoint (front-facing, side view, low-angle, top-down, …)
+- the action in real-time order with transitions ("Initially…", "A moment later…", "Simultaneously…"); keep
+  every requested action moving
+- the full soundscape woven in: ambience, effects, music (kind, mood, volume) and dialogue quoted exactly with
+  the tone of voice ("she says in a calm voice: \"We have to go.\""); the audio is generated from the prompt,
+  so silence in the prompt means random sound
+- plain visual quality words fit in ("soft natural light", "crisp detail", "film-grade color"), but no new
+  objects or actions the user did not ask for
+- say what should be there, not what should not: there is no negative prompt (the distilled model runs
+  without guidance), and "no text" can just as well bring text in
+
+Example, for "a cat jumps onto a kitchen table":
+
+> A gray tabby cat with white paws crouches on the tiled floor of a sunlit kitchen, its tail flicking slowly
+> as it stares up at a wooden table set with a blue ceramic bowl and a folded linen napkin. A medium shot
+> frames the cat and the table edge from a low side view, and the camera remains static. Initially the cat
+> shifts its weight onto its hind legs, its ears pointed forward; a moment later it springs upward, front paws
+> stretched out, and lands softly on the tabletop beside the bowl, its claws briefly scraping the wood. It
+> settles, sniffs the rim of the bowl and sits down, its tail curling around its paws. Warm morning light
+> falls through a window on the left, casting soft shadows across the table, with crisp detail in the fur and
+> the grain of the wood. The audio carries the quiet hum of a refrigerator, distant birdsong through the
+> window, a light thump as the cat lands, a short scrape of claws and a faint clink as its whisker brushes
+> the bowl.
+
+With a start image, open with what the image shows (same subject, framing and viewpoint) and never contradict
+it, then tell the motion that follows; with several keyframes, describe the motion between them.
 
 `control_video`: describe the look (subject, style, setting, light, sound), not the motion; the control video
 gives it.

@@ -300,7 +300,7 @@ def run(pipes, params, job_dir):
 
     inp = job_dir / "in"
     images = [str(inp / name) for name in params.get("images", [])]
-    prompt, fps, enhance = params["prompt"], params.get("fps", 24), params.get("enhance_prompt", False)
+    prompt, fps = params["prompt"], params.get("fps", 24)
     duration = params.get("duration_s")
 
     if params.get("control_video"):
@@ -316,8 +316,7 @@ def run(pipes, params, job_dir):
 
         def generate(seed):
             return pipe(prompt=prompt, seed=seed, height=meta.height, width=meta.width, num_frames=meta.frames,
-                        frame_rate=fps, images=first, video_conditioning=[(str(source), 1.0)],
-                        enhance_prompt=enhance)
+                        frame_rate=fps, images=first, video_conditioning=[(str(source), 1.0)])
     elif params.get("video"):
         source = conform_video(inp / params["video"], job_dir / "conformed.mp4")
         meta = get_videostream_metadata(str(source))
@@ -327,7 +326,7 @@ def run(pipes, params, job_dir):
 
         def generate(seed):
             return pipes["retake"](video_path=str(source), prompt=prompt, start_time=params["start_s"],
-                                   end_time=params["end_s"], seed=seed, enhance_prompt=enhance,
+                                   end_time=params["end_s"], seed=seed,
                                    regenerate_video=regenerate != "audio", regenerate_audio=regenerate != "video")
     else:
         width, height = size_for(params, images[0] if images else None)
@@ -349,8 +348,7 @@ def run(pipes, params, job_dir):
                     num_frames=None, frame_rate=fps,
                     num_inference_steps=len(DISTILLED_SIGMAS) - 1, video_guider_params=MultiModalGuiderParams(),
                     images=[ImageConditioningInput.at(p, 0, 1.0) for p in images],
-                    audio_path=str(audio), audio_max_duration=duration,
-                    enhance_prompt=enhance, stage_1_sigmas=DISTILLED_SIGMAS)
+                    audio_path=str(audio), audio_max_duration=duration, stage_1_sigmas=DISTILLED_SIGMAS)
         else:
             if len(images) > 1 or duration:
                 kw = {"num_frames": frames_for(duration or KEYFRAMES_DURATION_S, fps)}
@@ -365,7 +363,7 @@ def run(pipes, params, job_dir):
 
             def generate(seed):
                 return pipes["generate"](prompt=prompt, seed=seed, height=height, width=width, frame_rate=fps,
-                                         images=keyframes, enhance_prompt=enhance, **kw)
+                                         images=keyframes, **kw)
 
     names = []
     for seed in seeds(params):

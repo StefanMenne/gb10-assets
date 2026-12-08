@@ -239,7 +239,9 @@ class GenerateVideo(JobRequest):
         "Default 1536x1024, or the first image's aspect ratio; for longer clips it shrinks to fit the memory"))
     height: VideoSide | None = None
     fps: int = Field(24, ge=12, le=50, description="Frame rate; a retake or control video keeps its own")
-    enhance_prompt: bool = Field(False, description="Let the Gemma text encoder expand a short prompt first")
+    # removed in 3.6.2 (the LTX-2.5 text encoder cannot rewrite prompts); still accepted as false because
+    # older clients always send it
+    enhance_prompt: Literal[False] = Field(False, description="Removed, only false is accepted")
     frames: bool = Field(False, description=(
         "Also return every frame lossless as PNGs in video_<seed>_frames.zip (for keying and sprites)"))
     seed: Seed | None = None

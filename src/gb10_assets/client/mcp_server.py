@@ -264,8 +264,9 @@ def build(adapter: Adapter | None = None) -> MCPServer:
     @tool()
     def generate_video(
         prompt: Annotated[str, Field(description=(
-            "English prompt in flowing sentences: subject, action, camera movement, lighting, sound and spoken "
-            "dialogue in quotes; the video comes with matching audio"))],
+            "English prompt written like a detailed video caption, one paragraph of ~150-220 words: subject and "
+            "setting, shot type, camera motion and viewpoint, the action in order, light, and the sound with "
+            "dialogue in quotes (see the video skill); the video comes with matching audio"))],
         images: Annotated[list[str] | None, Field(description=(
             "Local paths of keyframe images (max 4), spread evenly: one image is the first frame (image to "
             "video), two are first and last frame"))] = None,
@@ -280,7 +281,6 @@ def build(adapter: Adapter | None = None) -> MCPServer:
         fps: Annotated[int, Field(description="Frame rate, 12-50")] = 24,
         count: Annotated[int, Field(description="Number of variants in this job (1-8)")] = 1,
         seed: Annotated[int | None, Field(description="Start seed; variants use seed..seed+count-1")] = None,
-        enhance_prompt: Annotated[bool, Field(description="Expand a short prompt with the text encoder first")] = False,
         frames: Annotated[bool, Field(description=(
             "Also return every frame lossless as PNGs in video_<seed>_frames.zip, for keying and sprites; never "
             "take such frames from the MP4"))] = False,
@@ -289,8 +289,7 @@ def build(adapter: Adapter | None = None) -> MCPServer:
         interpolating between keyframe images. Each variant is a video_<seed>.mp4 plus video_<seed>.jpg with four
         frames to look at (with frames=True also video_<seed>_frames.zip). Takes minutes; returns a job_id, fetch with fetch_result."""
         params = {"prompt": prompt, "images": images or [], "duration_s": duration_s, "width": width,
-                  "height": height, "fps": fps, "count": count, "seed": seed, "enhance_prompt": enhance_prompt,
-                  "frames": frames}
+                  "height": height, "fps": fps, "count": count, "seed": seed, "frames": frames}
         return submitted(adapter.client.submit("ltx-video", params))
 
     @tool()
@@ -309,7 +308,6 @@ def build(adapter: Adapter | None = None) -> MCPServer:
             "0.1-1: 1 follows the control video closely, 0.5-0.8 leaves the model more freedom"))] = 1.0,
         count: Annotated[int, Field(description="Number of variants in this job (1-8)")] = 1,
         seed: Annotated[int | None, Field(description="Start seed; variants use seed..seed+count-1")] = None,
-        enhance_prompt: Annotated[bool, Field(description="Expand a short prompt with the text encoder first")] = False,
         frames: Annotated[bool, Field(description=(
             "Also return every frame lossless as PNGs in video_<seed>_frames.zip"))] = False,
     ) -> dict:
@@ -317,8 +315,7 @@ def build(adapter: Adapter | None = None) -> MCPServer:
         e.g. a figure from an image that moves like an animated 3D model rendered as depth. Outputs
         video_<seed>.mp4 and .jpg (with frames=True also video_<seed>_frames.zip). Returns a job_id."""
         params = {"prompt": prompt, "control_video": control_video, "images": [image] if image else [],
-                  "control_strength": control_strength, "count": count, "seed": seed,
-                  "enhance_prompt": enhance_prompt, "frames": frames}
+                  "control_strength": control_strength, "count": count, "seed": seed, "frames": frames}
         return submitted(adapter.client.submit("ltx-video", params))
 
     @tool()

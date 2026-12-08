@@ -149,7 +149,6 @@ def main(argv: list[str] | None = None) -> None:
         "multiple of 64; default 1536x1024 or the image's aspect, smaller for longer clips"))
     vi.add_argument("-H", "--height", type=int)
     vi.add_argument("--fps", type=int, default=24)
-    vi.add_argument("--enhance", action="store_true", help="expand the prompt with the text encoder")
     vi.add_argument("--frames", action="store_true", help="also every frame lossless as PNGs (zip)")
     vi.add_argument("-n", "--count", type=int, default=1)
     vi.add_argument("--seed", type=int)
@@ -161,7 +160,6 @@ def main(argv: list[str] | None = None) -> None:
         "control video: depth (near white), canny edges or pose skeletons; sets size, length and fps"))
     cv.add_argument("-i", "--image", help="first frame (the look of the figure)")
     cv.add_argument("-s", "--strength", type=float, default=1.0, help="0.1-1, lower follows the control looser")
-    cv.add_argument("--enhance", action="store_true", help="expand the prompt with the text encoder")
     cv.add_argument("--frames", action="store_true", help="also every frame lossless as PNGs (zip)")
     cv.add_argument("-n", "--count", type=int, default=1)
     cv.add_argument("--seed", type=int)
@@ -286,13 +284,12 @@ def main(argv: list[str] | None = None) -> None:
         elif a.cmd == "video":
             _submit_and_fetch(a, "ltx-video", {"prompt": a.prompt, "images": a.image, "duration_s": a.duration,
                                                "width": a.width, "height": a.height, "fps": a.fps,
-                                               "enhance_prompt": a.enhance, "frames": a.frames, "count": a.count,
-                                               "seed": a.seed})
+                                               "frames": a.frames, "count": a.count, "seed": a.seed})
         elif a.cmd == "control-video":
             _submit_and_fetch(a, "ltx-video", {"prompt": a.prompt, "control_video": a.control,
                                                "images": [a.image] if a.image else [],
-                                               "control_strength": a.strength, "enhance_prompt": a.enhance,
-                                               "frames": a.frames, "count": a.count, "seed": a.seed})
+                                               "control_strength": a.strength, "frames": a.frames,
+                                               "count": a.count, "seed": a.seed})
         elif a.cmd == "audio-to-video":
             _submit_and_fetch(a, "ltx-video", {"prompt": a.prompt, "audio": a.audio,
                                                "images": [a.image] if a.image else [], "duration_s": a.duration,

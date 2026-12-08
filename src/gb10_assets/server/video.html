@@ -188,7 +188,6 @@ textarea:focus, input:focus, select:focus { outline: 2px solid var(--accent-soft
         <label class="f">Variants <input type="number" id="count" min="1" max="8" value="1"></label>
         <label class="f">Seed <input type="number" id="seed" min="0" max="4294967295" placeholder="random"></label>
       </div>
-      <label class="check"><input type="checkbox" id="enhance"> Expand a short prompt first (Gemma)</label>
 
       <button type="submit" class="btn primary" id="submit">Generate</button>
       <div id="status"><div class="spin"></div><span id="status-text"></span><button type="button" class="btn" id="cancel">Cancel</button></div>
@@ -343,7 +342,7 @@ function saveSettings() {
   save(SETTINGS_KEY, {mode, prompt: $("prompt").value, preset: $("preset").value, width: $("width").value,
                       height: $("height").value, count: $("count").value, fps: $("fps").value,
                       durationMode: $("duration-mode").value, duration: $("duration").value,
-                      enhance: $("enhance").checked, regenerate: $("regenerate").value, strength: $("strength").value});
+                      regenerate: $("regenerate").value, strength: $("strength").value});
 }
 
 // ------------------------------------------------------------------------------------------- inputs
@@ -479,7 +478,7 @@ const dur = s => s < 60 ? `${Math.round(s)} s` : `${Math.floor(s / 60)} min ${Ma
 function request() {
   const prompt = $("prompt").value.trim();
   if (!prompt) throw new Error("Enter a prompt.");
-  const params = {prompt, count: Number($("count").value) || 1, enhance_prompt: $("enhance").checked};
+  const params = {prompt, count: Number($("count").value) || 1};
   if ($("seed").value !== "") params.seed = Number($("seed").value);
   const files = [];
   if (mode === "retake") {
@@ -670,7 +669,6 @@ function applySettings(s) {
   if (s.duration) $("duration").value = s.duration;
   if (s.preset && [...$("preset").options].some(o => o.value === s.preset)) $("preset").value = s.preset;
   if (s.preset === "custom") { $("width").value = s.width || 1024; $("height").value = s.height || 576; }
-  if (s.enhance != null) $("enhance").checked = s.enhance;
   if (s.regenerate) $("regenerate").value = s.regenerate;
   if (s.strength) $("strength").value = s.strength;
   sync();
@@ -682,7 +680,7 @@ for (const k of Object.keys(MODES)) $(`tab-${k}`).onclick = () => { setMode(k); 
 for (const id of ["preset", "duration-mode", "fps"]) $(id).onchange = sync;
 $("duration").onchange = () => { snap($("duration"), 1, 20, 0.5); sync(); };
 for (const id of ["width", "height"]) $(id).onchange = () => { snap($(id), 256, 2048, 64); sync(); };
-for (const id of ["prompt", "count", "enhance", "regenerate", "strength"]) $(id).addEventListener("change", saveSettings);
+for (const id of ["prompt", "count", "regenerate", "strength"]) $(id).addEventListener("change", saveSettings);
 $("prompt").addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) $("form").requestSubmit(); });
 
 const saved = load(SETTINGS_KEY, {});
