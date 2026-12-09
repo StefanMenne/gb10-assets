@@ -109,7 +109,7 @@ by name:
 | Skill | For | Uses |
 |---|---|---|
 | `images` | pictures for games: scenes, characters, items, icons, UI, textures, variants, edits, cutouts | `generate_image`, `edit_image`, `remove_background` |
-| `video` | clips with sound: from text, a start image or keyframes, for a voice or song, with the motion of a control video, fixing a segment | `generate_video`, `audio_to_video`, `control_video`, `retake_video` |
+| `video` | clips with sound: from text, a start image or keyframes, for a voice or song, with the motion of a control video, fixing a segment; colors matched to the keyframes afterwards (bundled `colormatch.py`) | `generate_video`, `audio_to_video`, `control_video`, `retake_video` |
 | `voice-lines` | one consistent character voice for many lines, also in several languages | `design_voice`, `speak`, `speak_multilingual` |
 | `sounds` | sound effects and ambience: one-shot variants, seamless loops, trimming, export (bundled `sounds.py`) | `generate_sound` |
 | `sprite-animation` | animated 2D sprites: walk cycles, turns, idle, root motion, sprite sheets and SpriteFrames for Godot (bundled `sprites.py`) | `generate_image`, `edit_image`, `remove_background`, `generate_video`, `track_points` |

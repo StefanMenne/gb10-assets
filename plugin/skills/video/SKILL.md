@@ -1,6 +1,6 @@
 ---
 name: video
-description: "Create videos with sound on the gb10-assets server with LTX-2.5 (generate_video, audio_to_video, control_video, retake_video): from text, from a start image, between keyframes, for a given voice or song, with the motion of a control video (depth, edges, pose), or by regenerating a segment of a video. Use when the user wants a video clip, an animated scene, a cutscene, a trailer shot, a talking or singing person, a figure that moves like a given video or animation, or wants to fix part of a video."
+description: "Create videos with sound on the gb10-assets server with LTX-2.5 (generate_video, audio_to_video, control_video, retake_video): from text, from a start image, between keyframes, for a given voice or song, with the motion of a control video (depth, edges, pose), or by regenerating a segment of a video; colors matched to the keyframe images afterwards (colormatch.py, also for old videos). Use when the user wants a video clip, an animated scene, a cutscene, a trailer shot, a talking or singing person, a figure that moves like a given video or animation, wants to fix part of a video or needs its colors to match the keyframe images exactly."
 ---
 
 # Video with sound (LTX-2.5)
@@ -110,11 +110,44 @@ closely; at 0.7 a walk on the spot already shrinks to barely moving feet, so low
 Motion the control video only hints at stays a hint in the output: make the animation clear (bigger steps,
 turns).
 
+## Colors exactly like the keyframes
+
+LTX renders a keyframe only approximately: frame 0 a little off (its VAE), later keyframes only guide the
+generation, and between them colors and exposure drift. When the exact colors matter (a video laid over its
+still image, cuts between still and video, clips that must match each other), correct them afterwards with
+`scripts/colormatch.py` from this skill's directory (`uv run <skill dir>/scripts/colormatch.py COMMAND ...`; uv
+installs its dependencies). It only compares the finished frames with the images, LTX is not involved, so it
+also works on old videos:
+
+    match VIDEO --images FIRST.png [MORE.png ...] --out OUT.mp4|OUT.zip|DIR [--sheet CHECK.jpg]
+    find VIDEO... --candidates IMG...      which images belong to old videos (frame 0 and the last frame)
+    batch LIST.json [--jobs 4]             many videos: [{"video", "images", "out"}, ...], one JSON line each
+
+- VIDEO is the raw output of `generate_video`: best the `_frames.zip` (`frames=True`), else the MP4; never a
+  clip that is already composited over something. The audio of an MP4 is kept.
+- `--images` exactly as passed to `generate_video`, in the same order; the positions follow the server's rule
+  (one image: frame 0, several: spread evenly). `audio_to_video` and `control_video` put their image at 0: pass
+  only that one, or `--at` with the frame numbers.
+- Per keyframe it fits a color mapping (fitted on the pixels that agree, moved content is ignored) and blends
+  the mappings over the clip; the low-frequency rest at the keyframe is faded out over `--residual-s` (0.75 s).
+  `--exact` puts the image itself on its keyframe frame, for a hard cut from the still into the video.
+- Look at the `--sheet` (image | LTX frame | corrected) and the report: `delta_e_*` `color` is what the
+  correction fixes (after it near 0; below ~1 invisible), `all` also contains the fine detail the VAE renders
+  differently, which stays.
+- Not for clips whose light should change (sunset, a lamp switched on, lightning, a fade): the correction pulls
+  every frame back to the keyframe colors. With a single start image nothing pins the end of the clip; if the
+  clip should end as it began, pass the same image as first and last keyframe to `generate_video` already.
+- For old videos: `find` with all images that come into question; it suggests `images` per video (the last
+  frame counts if it matches about as well as frame 0; middle keyframes are not found). Check the suggestion
+  for every video whose `delta_e` is not clearly below `runner_up_delta_e`. Note image and video names for the
+  next videos so that `find` is not needed.
+
 ## Building blocks from the other tools
 
 - start frame or keyframes: `generate_image` / `edit_image` with the same style words (see the images skill)
 - a voice for `audio_to_video`: `design_voice` and `speak` (see the voice-lines skill)
 - a talking 3D figure instead of a filmed look: `talk_video` in `blender` (see the game-figure skill)
+- exact keyframe colors afterwards: `scripts/colormatch.py` (above)
 - frames to process further (keying, sprites): `frames=True` adds `video_<seed>_frames.zip` with every frame
   lossless as PNG; never take frames from the MP4. Animated 2D sprites, walk cycles with root motion
   (`track_points`): see the sprite-animation skill
