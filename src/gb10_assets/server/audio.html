@@ -40,7 +40,7 @@ textarea { min-height: 80px; resize: vertical; }
 textarea:focus, input:focus, select:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .pair.three { grid-template-columns: 1.4fr 1fr 1fr; }
-.tabs { display: grid; grid-template-columns: repeat(2, 1fr); background: var(--grid); border-radius: 8px; padding: 3px; }
+.tabs { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--grid); border-radius: 8px; padding: 3px; }
 .tabs button { border: 0; background: none; color: var(--muted); padding: 6px 2px; border-radius: 6px; font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; }
 .tabs button[aria-selected=true] { background: var(--card); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
 .hint { font-size: 12px; color: var(--muted); font-weight: 400; }
@@ -50,7 +50,7 @@ textarea:focus, input:focus, select:focus { outline: 2px solid var(--accent-soft
 .textfile { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 400; color: var(--text); }
 .textfile .name { flex: 1; word-break: break-all; }
 .media { position: relative; display: grid; gap: 6px; font-weight: 400; color: var(--text); }
-.media audio { width: 100%; }
+.media audio, #voice-preview { width: 100%; }
 .media .name { font-size: 12px; color: var(--muted); padding-right: 26px; word-break: break-all; }
 .media button.x { position: absolute; top: 0; right: 0; width: 20px; height: 20px; border-radius: 50%; border: 0; background: rgba(0,0,0,.6); color: #fff; font-size: 13px; line-height: 20px; padding: 0; cursor: pointer; }
 .btn { border: 1px solid var(--border); background: var(--card); color: var(--text); border-radius: 6px; padding: 5px 10px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
@@ -78,6 +78,10 @@ textarea:focus, input:focus, select:focus { outline: 2px solid var(--accent-soft
 .res .voice { font-size: 12px; color: var(--muted); font-style: italic; }
 .res .actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .empty { color: var(--muted); padding: 40px 0; text-align: center; }
+.row { display: flex; gap: 6px; align-items: center; }
+.row select { flex: 1; }
+.voice-meta { font-size: 12px; font-weight: 400; color: var(--text); white-space: pre-line; }
+.voice-meta i { color: var(--muted); }
 </style>
 </head>
 <body>
@@ -93,7 +97,8 @@ textarea:focus, input:focus, select:focus { outline: 2px solid var(--accent-soft
   <div class="layout">
     <form class="card" id="form" autocomplete="off">
       <div class="tabs" role="tablist">
-        <button type="button" role="tab" id="tab-design" aria-selected="true">Design a voice</button>
+        <button type="button" role="tab" id="tab-saved" aria-selected="true">Saved voice</button>
+        <button type="button" role="tab" id="tab-design" aria-selected="false">Design a voice</button>
         <button type="button" role="tab" id="tab-clone" aria-selected="false">Clone a voice</button>
       </div>
       <div class="hint" id="mode-hint"></div>
@@ -106,6 +111,15 @@ textarea:focus, input:focus, select:focus { outline: 2px solid var(--accent-soft
         <input type="file" id="text-file" accept=".txt,.md,.text,text/plain,text/markdown" hidden>
         <textarea id="text" required placeholder="What the voice says. Long texts (a chapter, a whole file) are split at sentence ends and joined into one audio file; a blank line makes a longer pause."></textarea>
         <div class="hint" id="text-info"></div>
+      </div>
+
+      <div class="f" id="saved-box">
+        <span>Voice</span>
+        <div class="row"><select id="voice-select"></select>
+          <button type="button" class="btn small" id="voice-delete" title="Delete this saved voice on the server">Delete</button></div>
+        <audio id="voice-preview" controls preload="none"></audio>
+        <div class="voice-meta" id="voice-meta"></div>
+        <div class="hint" id="voice-empty" hidden>No saved voices yet. Design a voice with a short line (5–15 s), then "Save as voice" on the result you like; or save a recording in "Clone a voice".</div>
       </div>
 
       <label class="f" id="design-box">Voice description
@@ -125,6 +139,7 @@ textarea:focus, input:focus, select:focus { outline: 2px solid var(--accent-soft
           <textarea id="ref-text" maxlength="2000" placeholder="Exactly what is said in the recording"></textarea>
         </label>
         <div class="hint">The transcript must match the recording word for word: a wrong one makes the model babble. Without it the voice is less similar.</div>
+        <div><button type="button" class="btn" id="ref-save" title="Save recording and transcript on the server, to pick them under Saved voice">Save this voice…</button></div>
       </div>
 
       <div class="pair three">
@@ -158,6 +173,7 @@ textarea:focus, input:focus, select:focus { outline: 2px solid var(--accent-soft
 const $ = id => document.getElementById(id);
 const TOOL = "qwen-tts";
 const MODES = {
+  saved: {hint: "A voice saved on the server: pick it, enter or load the text, speak. The voice stays the same for every text."},
   design: {hint: "A new voice from a description. For a long text the first sentences are spoken in the designed voice and the rest clone it, so the voice stays the same. To use one voice for many texts: design it with a short line (5–15 s), then \"Use as voice\" on the result you like."},
   clone: {hint: "The voice of a recording speaks the text. Best with 5–15 s of clean speech and its exact transcript; a result of \"Design a voice\" works directly (Use as voice)."},
 };
@@ -167,7 +183,8 @@ const CHUNK_CHARS = 350, MAX_TEXT = 100000;
 const CHARS_PER_S = 16, SPEED = 4, CHUNK_FILL = 0.65;
 const SETTINGS_KEY = "gb10-assets-audio", TOKEN_KEY = "gb10-assets-token";
 
-let mode = "design", ref = null, textFile = "", results = [], job = null, seq = 0;
+let voices = [], voiceUrls = {}, voicesLoaded = false;
+let mode = "saved", ref = null, textFile = "", results = [], job = null, seq = 0;
 
 // ------------------------------------------------------------------------------------------- storage
 function load(key, fallback) { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } }
@@ -214,6 +231,8 @@ function setMode(m) {
   for (const k of Object.keys(MODES)) $(`tab-${k}`).setAttribute("aria-selected", k === m);
   $("mode-hint").textContent = MODES[m].hint;
   $("design-box").hidden = m !== "design";
+  $("saved-box").hidden = m !== "saved";
+  if (m === "saved" && !voicesLoaded) loadVoices().catch(err => showError(`Saved voices: ${err.message}`));
   $("clone-box").hidden = m !== "clone";
 }
 const dur = s => s < 60 ? `${Math.round(s)} s` : s < 3600 ? `${Math.floor(s / 60)} min ${Math.round(s % 60)} s`
@@ -230,7 +249,7 @@ function renderTextInfo() {
 }
 function saveSettings() {
   const text = $("text").value;
-  save(SETTINGS_KEY, {mode, text: text.length <= 20000 ? text : "", textFile: text.length <= 20000 ? textFile : "",
+  save(SETTINGS_KEY, {mode, savedVoice: $("voice-select").value || load(SETTINGS_KEY, {}).savedVoice, text: text.length <= 20000 ? text : "", textFile: text.length <= 20000 ? textFile : "",
                       voice: $("voice").value, refText: $("ref-text").value, language: $("language").value,
                       count: $("count").value});
 }
@@ -307,6 +326,70 @@ $("ref-preview").onloadedmetadata = () => {
   el.classList.toggle("bad", off);
 };
 
+// ------------------------------------------------------------------------------------------- saved voices
+async function loadVoices(select) {
+  voices = await api("GET", "voices", {step: "Loading the saved voices"});
+  voicesLoaded = true;
+  const keep = select || $("voice-select").value || load(SETTINGS_KEY, {}).savedVoice;
+  $("voice-select").innerHTML = voices.map(v => `<option value="${esc(v.name)}">${esc(v.name)}${v.language !== "auto" ? ` · ${esc(LANG[v.language] || v.language)}` : ""}</option>`).join("");
+  if (voices.some(v => v.name === keep)) $("voice-select").value = keep;
+  $("voice-empty").hidden = voices.length > 0;
+  for (const id of ["voice-select", "voice-delete", "voice-preview"]) $(id).hidden = !voices.length;
+  showVoice();
+}
+const currentVoice = () => voices.find(v => v.name === $("voice-select").value);
+async function showVoice() {
+  const v = currentVoice();
+  $("voice-meta").innerHTML = v ? `„${esc(v.text)}“` + (v.description ? `\n<i>${esc(v.description)}</i>` : "") : "";
+  $("voice-preview").removeAttribute("src");
+  if (!v) return;
+  if (v.language !== "auto") $("language").value = v.language;
+  saveSettings();
+  try {
+    if (!voiceUrls[v.name]) voiceUrls[v.name] = URL.createObjectURL(await api("GET", `voices/${encodeURIComponent(v.name)}/audio`, {blob: true, step: "Loading the voice"}));
+    if (currentVoice() === v) $("voice-preview").src = voiceUrls[v.name];
+  } catch (err) { showError(err.message); }
+}
+$("voice-select").onchange = showVoice;
+$("voice-delete").onclick = async () => {
+  const v = currentVoice();
+  if (!v || !confirm(`Delete the saved voice "${v.name}" on the server?`)) return;
+  try { await api("DELETE", `voices/${encodeURIComponent(v.name)}`); delete voiceUrls[v.name]; await loadVoices(); }
+  catch (err) { showError(err.message); }
+};
+// asks for a name and saves a recording with its exact transcript on the server, then selects it under Saved voice
+async function saveVoice(blob, filename, text, language, description) {
+  showError("");
+  let name = prompt("Name of the voice (letters, digits, spaces, - and _):", "");
+  if (name == null) return;
+  name = name.trim();
+  if (!/^[\p{L}\p{N}_][\p{L}\p{N}_ \-]{0,39}$/u.test(name)) return showError("Voice names: 1–40 letters, digits, spaces, - or _.");
+  const ext = (filename.match(/\.(\w{2,4})$/) || [, "wav"])[1].toLowerCase();
+  for (let replace = false; ;) {
+    const body = new FormData();
+    body.append("voice", JSON.stringify({name, text, language, description}));
+    body.append("replace", String(replace));
+    body.append("audio", blob, `voice.${ext}`);
+    try {
+      await api("POST", "voices", {body, step: "Saving the voice"});
+      break;
+    } catch (err) {
+      if (!replace && /exists already/.test(err.message) && confirm(`A voice "${name}" exists already. Replace it?`)) { replace = true; continue; }
+      return showError(err.message);
+    }
+  }
+  delete voiceUrls[name];
+  setMode("saved");
+  await loadVoices(name).catch(err => showError(err.message));
+  saveSettings();
+}
+$("ref-save").onclick = () => {
+  const text = $("ref-text").value.trim();
+  if (!ref) return showError("Add a recording first.");
+  if (!text) return showError("A saved voice needs the exact transcript of the recording.");
+  saveVoice(ref.blob, ref.label || ref.name, text, $("language").value, "");
+};
+
 // ------------------------------------------------------------------------------------------- job
 function showError(msg) { $("error").textContent = msg || ""; $("error").classList.toggle("on", !!msg); }
 function setStatus(text) {
@@ -324,7 +407,10 @@ function request() {
   const params = {texts: [text], language: $("language").value, count};
   if ($("seed").value !== "") params.seed = Number($("seed").value);
   const files = [];
-  if (mode === "design") {
+  if (mode === "saved") {
+    if (!currentVoice()) throw new Error(voices.length ? "Pick a voice." : "No saved voice yet: design or clone one and save it.");
+    params.voice = currentVoice().name;
+  } else if (mode === "design") {
     const voice = $("voice").value.trim();
     if (!voice) throw new Error("Describe the voice.");
     params.voice_description = voice;
@@ -350,7 +436,7 @@ $("form").onsubmit = async e => {
   saveSettings();
 
   const snapshot = {mode, text: req.params.texts[0], textFile, voice: req.params.voice_description || "",
-                    refLabel: ref?.label || "", language: req.params.language};
+                    refLabel: ref?.label || "", savedVoice: req.params.voice || "", language: req.params.language};
   $("submit").disabled = true;
   setStatus("Uploading…");
   try {
@@ -435,12 +521,13 @@ function renderResults() {
   }
   $("results").innerHTML = results.map((r, i) => `<div class="res">
     <audio src="${r.url}" controls preload="metadata" data-i="${i}"></audio>
-    <div class="meta"><b>${r.mode === "design" ? "Designed voice" : "Cloned voice"}</b>${r.seed ? ` · seed ${r.seed}` : ""} · ${esc(LANG[r.language] || r.language)}<span data-info="${i}"></span> · made in ${dur(r.seconds)}${r.textFile ? ` · ${esc(r.textFile)}` : ""}</div>
+    <div class="meta"><b>${r.mode === "design" ? "Designed voice" : r.mode === "saved" ? esc(r.savedVoice) : "Cloned voice"}</b>${r.seed ? ` · seed ${r.seed}` : ""} · ${esc(LANG[r.language] || r.language)}<span data-info="${i}"></span> · made in ${dur(r.seconds)}${r.textFile ? ` · ${esc(r.textFile)}` : ""}</div>
     <div class="text" title="${esc(r.text.slice(0, 1000))}">${esc(r.text.slice(0, 600))}</div>
-    <div class="voice">${r.mode === "design" ? esc(r.voice) : `voice of ${esc(r.refLabel)}`}</div>
+    <div class="voice">${r.mode === "design" ? esc(r.voice) : r.mode === "saved" ? "saved voice" : `voice of ${esc(r.refLabel)}`}</div>
     <div class="actions">
       <a class="btn" href="${r.url}" download="${esc(fileName(r))}">Download</a>
-      ${r.text.length <= CHUNK_CHARS ? `<button type="button" class="btn" data-act="voice" data-i="${i}" title="This file and its text as the voice recording of Clone a voice">Use as voice</button>` : ""}
+      ${r.text.length <= CHUNK_CHARS ? `<button type="button" class="btn" data-act="save" data-i="${i}" title="Save this file and its text on the server as a voice, to pick it under Saved voice">Save as voice…</button>
+        <button type="button" class="btn" data-act="voice" data-i="${i}" title="This file and its text as the voice recording of Clone a voice">Use as voice</button>` : ""}
       ${r.seed ? `<button type="button" class="btn" data-act="reuse" data-i="${i}" title="Text, voice, language and seed of this file back into the form">Reuse</button>` : ""}
     </div></div>`).join("");
   for (const a of $("results").querySelectorAll("audio")) {
@@ -461,7 +548,9 @@ $("results").onclick = e => {
   const i = e.target.dataset.i, r = results[i];
   if (!r || !e.target.dataset.act) return;
   showError("");
-  if (e.target.dataset.act === "voice") {
+  if (e.target.dataset.act === "save") {
+    return saveVoice(r.blob, r.name, r.text, r.language, r.voice);
+  } else if (e.target.dataset.act === "voice") {
     setMode("clone");
     r.blob._url = r.url;  // the result keeps its object URL
     setRef(r.blob, fileName(r));
@@ -470,6 +559,7 @@ $("results").onclick = e => {
     setMode(r.mode);
     $("text").value = r.text; setTextFile(r.textFile);
     if (r.mode === "design") $("voice").value = r.voice;
+    if (r.mode === "saved" && voices.some(v => v.name === r.savedVoice)) { $("voice-select").value = r.savedVoice; showVoice(); }
     $("language").value = r.language;
     $("seed").value = r.seed;
     $("count").value = 1;
@@ -500,7 +590,7 @@ $("voice").value = saved.voice || "";
 $("ref-text").value = saved.refText || "";
 if (saved.language) $("language").value = saved.language;
 $("count").value = saved.count || 1;
-setMode(MODES[saved.mode] ? saved.mode : "design");
+setMode(MODES[saved.mode] ? saved.mode : "saved");
 renderTextInfo();
 renderResults();
 </script>

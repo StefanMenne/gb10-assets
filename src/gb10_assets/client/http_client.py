@@ -10,11 +10,12 @@ import os
 import re
 import time
 from pathlib import Path
+from urllib.parse import quote
 
 import httpx
 from pydantic import ValidationError
 
-from ..shared.schemas import API_VERSION, REQUESTS, Health, JobInfo, JobState
+from ..shared.schemas import API_VERSION, REQUESTS, Health, JobInfo, JobState, Voice
 
 
 GET_RETRIES, RETRY_DELAY_S = 3, 1.0
@@ -219,3 +220,25 @@ class Client:
 
     def delete(self, job_id: str) -> None:
         self._call("DELETE", f"/jobs/{job_id}")
+
+    def voices(self) -> list[Voice]:
+        """Saved voices for qwen-tts (Speak.voice)."""
+        return [Voice.model_validate(v) for v in self._call("GET", "/voices").json()]
+
+    def save_voice(self, name: str, audio: str | Path, text: str, language: str = "auto", description: str = "",
+                   replace: bool = False) -> Voice:
+        """Save a recording (3-20 s) and its exact transcript on the server as a voice for qwen-tts."""
+        path = Path(audio).expanduser()
+        if not path.is_file():
+            raise ApiError(f"recording not found: {path}")
+        try:
+            voice = Voice(name=name, text=text, language=language, description=description)
+        except ValidationError as e:
+            raise ApiError(f"invalid voice: {e}") from None
+        with open(path, "rb") as fh:
+            r = self._call("POST", "/voices", data={"voice": voice.model_dump_json(), "replace": str(replace).lower()},
+                           files={"audio": (f"voice{path.suffix.lower()}", fh)})
+        return Voice.model_validate(r.json())
+
+    def delete_voice(self, name: str) -> None:
+        self._call("DELETE", f"/voices/{quote(name)}")

@@ -15,6 +15,10 @@
     GET    /power-on                   PowerOn: how a client switches the host on when it is off (404: not set up)
     GET    /tools                      tool names and their parameter JSON schemas
     POST   /jobs                       multipart: field "request" = SubmitJob JSON, files "files" = inputs
+    GET    /voices                     saved voices for qwen-tts (Voice: name, transcript, language, description)
+    POST   /voices                     multipart: field "voice" = Voice JSON, file "audio", field "replace" = true|false
+    GET    /voices/{name}/audio        the recording of a saved voice
+    DELETE /voices/{name}              delete a saved voice
     GET    /jobs                       all jobs
     GET    /jobs/{id}                  JobInfo
     GET    /jobs/{id}/files/{name}     one result file
@@ -33,12 +37,14 @@ from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse
 from pydantic import ValidationError
 
 from .. import __version__
-from ..shared.schemas import REQUESTS, BlenderScript, Health, JobInfo, JobState, PowerOn, SubmitJob, check_file_name
+from ..shared.schemas import (REQUESTS, BlenderScript, Health, JobInfo, JobState, PowerOn, Speak, SubmitJob, Voice,
+                              check_file_name)
 from .config import Settings
 from .monitor import Monitor
 from .power import IdleShutdown, Power
 from .queue import JobQueue
 from .runners import TOOLS, install_problem
+from .voices import VoiceStore
 
 MAX_UPLOAD_BYTES = 512 * 1024**2
 DASHBOARD_HTML = Path(__file__).with_name("dashboard.html")
@@ -51,6 +57,7 @@ def create_app(settings: Settings, queue: JobQueue | None = None) -> FastAPI:
     queue = queue or JobQueue(settings)
     monitor = Monitor(settings, queue)
     power = Power(settings, queue)
+    voices = VoiceStore(settings.jobs_dir / "voices")
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -189,8 +196,20 @@ def create_app(settings: Settings, queue: JobQueue | None = None) -> FastAPI:
         missing = set(params.input_files()) - set(names)
         if missing:
             raise HTTPException(422, f"input files referenced but not uploaded: {sorted(missing)}")
-        job = queue.create(sub.tool, params.model_dump(mode="json"))
+        values = params.model_dump(mode="json")
+        voice_audio = None
+        if isinstance(params, Speak) and params.voice is not None:
+            # a saved voice: its recording and transcript become the clone reference
+            voice, voice_audio = voices.get(params.voice), voices.audio_path(params.voice)
+            if voice is None or voice_audio is None or not voice_audio.is_file():
+                raise HTTPException(422, f"no saved voice {params.voice!r}, see GET /voices")
+            values.update(reference_audio=voice.audio, reference_text=voice.text)
+            if params.language == "auto":
+                values["language"] = voice.language
+        job = queue.create(sub.tool, values)
         try:
+            if voice_audio is not None:
+                shutil.copyfile(voice_audio, job.path / "in" / values["reference_audio"])
             for f, name in zip(files, names):
                 with open(job.path / "in" / name, "wb") as out:
                     copied = 0
@@ -203,6 +222,33 @@ def create_app(settings: Settings, queue: JobQueue | None = None) -> FastAPI:
             shutil.rmtree(job.path, ignore_errors=True)
             raise
         return queue.enqueue(job)
+
+    @app.get("/voices", dependencies=[Depends(auth)])
+    def list_voices() -> list[Voice]:
+        return voices.list()
+
+    @app.post("/voices", dependencies=[Depends(auth)], status_code=201)
+    def save_voice(voice: str = Form(...), audio: UploadFile = File(...), replace: bool = Form(False)) -> Voice:
+        try:
+            return voices.save(Voice.model_validate_json(voice), audio.file, audio.filename or "", replace)
+        except ValidationError as e:
+            raise HTTPException(422, e.errors(include_url=False, include_context=False)) from None
+        except FileExistsError as e:
+            raise HTTPException(409, f"{e}; save with replace=true to overwrite it") from None
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from None
+
+    @app.get("/voices/{name}/audio", dependencies=[Depends(auth)])
+    def voice_audio(name: str) -> FileResponse:
+        path = voices.audio_path(name)
+        if path is None or not path.is_file():
+            raise HTTPException(404, f"no saved voice {name!r}")
+        return FileResponse(path, filename=f"{name}{path.suffix}")
+
+    @app.delete("/voices/{name}", dependencies=[Depends(auth)], status_code=204)
+    def delete_voice(name: str) -> None:
+        if not voices.delete(name):
+            raise HTTPException(404, f"no saved voice {name!r}")
 
     @app.get("/jobs", dependencies=[Depends(auth)])
     def list_jobs() -> list[JobInfo]:

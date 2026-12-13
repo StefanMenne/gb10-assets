@@ -67,6 +67,7 @@ with it the Claude Code plugin) offer the same jobs:
 | edit 1-3 images with an instruction, img2img, inpainting | `edit` | `edit_image` | `qwen-image-edit` |
 | design a voice from a description | `voice` | `design_voice` | `qwen-tts` |
 | speak lines with a cloned voice | `speak` | `speak` | `qwen-tts` |
+| saved voices for `speak --voice` and the audio studio: list, save, delete | `voices` [`save` \| `delete`] | `list_voices`, `save_voice` | |
 | cloned voice in other languages (Thai, Vietnamese, ...) | `speak-multilingual` | `speak_multilingual` | `confucius-tts` |
 | sound effects and ambience | `sfx` | `generate_sound` | `moss-sfx` |
 | video with sound from text or keyframes | `video` | `generate_video` | `ltx-video` |
@@ -192,6 +193,11 @@ or loaded from a text file (.txt, .md), in a voice designed from a description o
 transcript. Long texts, up to 100,000 characters (~2 h of speech), are split at sentence ends and joined into one
 WAV file; a designed voice stays the same over the whole text. "Use as voice" turns a short result into the
 recording for cloning, so one voice can read many texts.
+
+**Saved voices:** "Save as voice" on a short result (or "Save this voice" for a recording and its transcript)
+stores the voice on the server under a name; afterwards it is picked under "Saved voice" in the studio, given as
+`speak --voice NAME` or `speak(voice=...)`, and always sounds the same. They live in `JOBS_DIR/voices/<name>/`
+(recording plus `voice.json`), are not deleted with old jobs, and belong in a backup.
 
 **Unload:** a button in the dashboard header stops the idle worker and frees its memory at once, for example
 when another program needs it before `WORKER_IDLE_S` runs out.

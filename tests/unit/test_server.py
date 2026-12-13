@@ -253,3 +253,44 @@ def test_unload_refused_while_a_job_runs(settings):
 def test_connections_are_not_kept_alive(api):
     assert api.get("/health").headers["connection"] == "close"
     assert api.get("/jobs", headers=AUTH).headers["connection"] == "close"
+
+
+def save_voice(api, name, text="Hallo zusammen.", replace=False, filename="voice.wav", language="de"):
+    voice = json.dumps({"name": name, "text": text, "language": language, "description": "warm"})
+    return api.post("/voices", headers=AUTH, data={"voice": voice, "replace": str(replace).lower()},
+                    files={"audio": (filename, b"RIFF-fake")})
+
+
+def test_saved_voices(api, settings):
+    assert api.get("/voices").status_code == 401
+    assert save_voice(api, "Erzählerin").status_code == 201
+    assert save_voice(api, "erzählerin").status_code == 409  # names are case-insensitive
+    assert save_voice(api, "Erzählerin", text="Neu.", replace=True, filename="x.MP3").status_code == 201
+    voices = api.get("/voices", headers=AUTH).json()
+    assert [(v["name"], v["text"], v["audio"]) for v in voices] == [("Erzählerin", "Neu.", "voice.mp3")]
+    assert sorted(p.name for p in (settings.jobs_dir / "voices").iterdir()) == ["Erzählerin"]
+    r = api.get("/voices/Erzählerin/audio", headers=AUTH)
+    assert r.status_code == 200 and r.content == b"RIFF-fake"
+    for bad in ("../x", "", " a", "a/b", "x" * 41):
+        assert save_voice(api, bad).status_code == 422
+    assert save_voice(api, "Doc", filename="notes.txt").status_code == 422
+    assert api.delete("/voices/Erzählerin", headers=AUTH).status_code == 204
+    assert api.delete("/voices/Erzählerin", headers=AUTH).status_code == 404
+    assert api.get("/voices", headers=AUTH).json() == []
+
+
+def test_speak_with_saved_voice(api, settings):
+    assert submit(api, {"texts": ["x"], "voice": "Nobody"}, tool="qwen-tts").status_code == 422
+    save_voice(api, "Narrator", text="Guten Tag.")
+    r = submit(api, {"texts": ["Ein langer Text."], "voice": "Narrator"}, tool="qwen-tts")
+    assert r.status_code == 201
+    job_dir = settings.jobs_dir / r.json()["id"]
+    params = json.loads((job_dir / "job.json").read_text())["params"]
+    assert (params["reference_audio"], params["reference_text"], params["language"]) == ("voice.wav", "Guten Tag.", "de")
+    assert (job_dir / "in" / "voice.wav").read_bytes() == b"RIFF-fake"
+    # an explicit language wins; a voice together with a recording is rejected
+    r = submit(api, {"texts": ["Hello."], "voice": "Narrator", "language": "en"}, tool="qwen-tts")
+    assert json.loads((settings.jobs_dir / r.json()["id"] / "job.json").read_text())["params"]["language"] == "en"
+    assert submit(api, {"texts": ["x"], "voice": "Narrator", "reference_audio": "a.wav"}, tool="qwen-tts",
+                  files=[("a.wav", b"x")]).status_code == 422
+    assert wait_for(lambda: api.get(f"/jobs/{r.json()['id']}", headers=AUTH).json()["state"] == "done")

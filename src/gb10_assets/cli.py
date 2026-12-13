@@ -9,6 +9,8 @@
     gb10-assets voice "description" "text" -o DIR [-l de] [-n 4] [--seed 1]
     gb10-assets speak "text" ["text" ...] -r ref.wav [-t "transcript" | -T ref.txt] -o DIR [-l de]
     gb10-assets speak -f chapter1.txt [-f chapter2.txt] -r ref.wav -T ref.txt -o DIR    # long texts: one wav per file
+    gb10-assets speak -f chapter1.txt --voice Narrator -o DIR                         # a saved voice
+    gb10-assets voices [save NAME ref.wav -T ref.txt [-l de] [-d "description"] [--replace] | delete NAME]
     gb10-assets speak-multilingual "text" ["text" ...] -r ref.wav -l th -o DIR
     gb10-assets sfx "prompt" ["prompt" ...] -o DIR [-d 10] [-n 2] [--seed 1] [--no-normalize]
     gb10-assets video "prompt" -o DIR [-i first.png [-i last.png]] [-d 5] [-W 1536 -H 1024] [--fps 24] [-n 2] [--frames]
@@ -120,12 +122,28 @@ def main(argv: list[str] | None = None) -> None:
     sp.add_argument("texts", nargs="*")
     sp.add_argument("-f", "--file", action="append", default=[],
                     help="text file to speak (repeatable); long texts are split at sentence ends, one wav per file")
-    sp.add_argument("-r", "--ref", required=True, help="reference recording of the voice")
+    who = sp.add_mutually_exclusive_group(required=True)
+    who.add_argument("-r", "--ref", help="reference recording of the voice")
+    who.add_argument("-v", "--voice", help="saved voice on the server (gb10-assets voices)")
     ref_text = sp.add_mutually_exclusive_group()
     ref_text.add_argument("-t", "--ref-text", help="transcript of the reference")
     ref_text.add_argument("-T", "--ref-text-file", help="file with the transcript (e.g. the .txt of voice)")
     sp.add_argument("-l", "--language", default="auto")
     sp.add_argument("--seed", type=int)
+
+    vs = sub.add_parser("voices", help="saved voices for speak --voice: list, save or delete")
+    vs_sub = vs.add_subparsers(dest="voices_cmd")
+    vss = vs_sub.add_parser("save", help="save a recording (3-20 s) and its exact transcript as a voice")
+    vss.add_argument("name")
+    vss.add_argument("audio")
+    vss_text = vss.add_mutually_exclusive_group(required=True)
+    vss_text.add_argument("-t", "--text", help="exact transcript of the recording")
+    vss_text.add_argument("-T", "--text-file", help="file with the transcript (e.g. the .txt of voice)")
+    vss.add_argument("-l", "--language", default="auto")
+    vss.add_argument("-d", "--description", default="", help="how the voice was made, e.g. its VoiceDesign text")
+    vss.add_argument("--replace", action="store_true", help="overwrite a voice of that name")
+    vsd = vs_sub.add_parser("delete", help="delete a saved voice")
+    vsd.add_argument("name")
 
     sm = sub.add_parser("speak-multilingual", parents=[gen],
                         help="speak with a cloned voice in other languages such as Thai (Confucius4-TTS)")
@@ -279,8 +297,21 @@ def main(argv: list[str] | None = None) -> None:
             texts = a.texts + [Path(f).read_text(encoding="utf-8").strip() for f in a.file]
             if not texts:
                 raise SystemExit("speak: give texts or text files (-f)")
+            if a.voice and ref_text:
+                raise SystemExit("speak: a saved voice brings its own transcript, leave out -t/-T")
             _submit_and_fetch(a, "qwen-tts", {"texts": texts, "reference_audio": a.ref, "reference_text": ref_text,
-                                              "language": a.language, "seed": a.seed})
+                                              "voice": a.voice, "language": a.language, "seed": a.seed})
+        elif a.cmd == "voices":
+            c = _client()
+            if a.voices_cmd == "save":
+                text = Path(a.text_file).read_text(encoding="utf-8").strip() if a.text_file else a.text
+                v = c.save_voice(a.name, a.audio, text, a.language, a.description, a.replace)
+                print(f"saved voice {v.name!r}")
+            elif a.voices_cmd == "delete":
+                c.delete_voice(a.name)
+            else:
+                for v in c.voices():
+                    print(f"{v.name}\t{v.language}\t{v.text[:60]}" + (f"\t({v.description[:60]})" if v.description else ""))
         elif a.cmd == "speak-multilingual":
             _submit_and_fetch(a, "confucius-tts", {"texts": a.texts, "reference_audio": a.ref,
                                                    "language": a.language, "seed": a.seed})

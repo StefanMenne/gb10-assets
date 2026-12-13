@@ -196,6 +196,24 @@ def test_mcp_speech_tools(client, tmp_path):
     assert "invalid parameters" in str(exc.value.__cause__)
 
 
+def test_saved_voices_through_client_and_mcp(client, tmp_path):
+    ref = tmp_path / "Stimme.WAV"
+    ref.write_bytes(b"wav")
+    server = mcp_server.build(mcp_server.Adapter(client))
+    saved = json.loads(call(server, "save_voice", {"name": "Erzählerin", "audio": str(ref), "text": "Hallo.",
+                                                   "language": "de"}).content[0].text)
+    assert saved["name"] == "Erzählerin" and "audio" not in saved
+    with pytest.raises(ApiError, match="exists already"):
+        client.save_voice("Erzählerin", ref, "Hallo.")
+    client.save_voice("Erzählerin", ref, "Hallo!", replace=True)
+    assert [(v.name, v.text, v.audio) for v in client.voices()] == [("Erzählerin", "Hallo!", "voice.wav")]
+    assert json.loads(call(server, "list_voices", {}).content[0].text)["name"] == "Erzählerin"
+    sub = json.loads(call(server, "speak", {"texts": ["Ein Text."], "voice": "Erzählerin"}).content[0].text)
+    assert client.wait(sub["job_id"], 5).state.value == "done"
+    client.delete_voice("Erzählerin")
+    assert client.voices() == []
+
+
 def test_mcp_video_tools(client, tmp_path):
     for name in ("first.png", "song.wav", "clip.mp4", "depth.mp4"):
         (tmp_path / name).write_bytes(b"x")

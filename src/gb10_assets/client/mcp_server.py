@@ -216,18 +216,23 @@ def build(adapter: Adapter | None = None) -> MCPServer:
         texts: Annotated[list[str], Field(description=(
             "Texts to speak, one wav per text (max 64); a text may be long (up to 100,000 characters, e.g. a "
             "whole chapter): it is split at sentence ends and joined into one wav, a blank line = longer pause"))],
-        reference_audio: Annotated[str, Field(description="Local path of a recording of the voice (3-20 s)")],
+        reference_audio: Annotated[str | None, Field(description=(
+            "Local path of a recording of the voice (3-20 s); or give voice"))] = None,
         reference_text: Annotated[str | None, Field(description=(
             "Exact transcript of reference_audio; strongly recommended, without it the voice is less similar. "
             "A transcript that does not match the recording makes the model babble"))] = None,
-        language: Annotated[str, Field(description="auto, de, en, es, fr, it, ja, ko, pt, ru or zh")] = "auto",
+        voice: Annotated[str | None, Field(description=(
+            "Name of a voice saved on the server (list_voices) instead of reference_audio"))] = None,
+        language: Annotated[str, Field(description=(
+            "auto, de, en, es, fr, it, ja, ko, pt, ru or zh; auto with a saved voice: the voice's language"))] = "auto",
         seed: Annotated[int | None, Field(description="Seed for reproducible results")] = None,
     ) -> dict:
-        """Speak texts with a cloned voice using Qwen3-TTS Base (10 languages, best quality for these).
-        Outputs speech_<NN>_<seed>.wav in the order of texts. For other languages such as Thai use
-        speak_multilingual. Returns a job_id; fetch with fetch_result."""
+        """Speak texts with a cloned voice using Qwen3-TTS Base (10 languages, best quality for these): from a
+        recording (reference_audio) or a voice saved on the server (voice). Outputs speech_<NN>_<seed>.wav in the
+        order of texts. For other languages such as Thai use speak_multilingual. Returns a job_id; fetch with
+        fetch_result."""
         params = {"texts": texts, "reference_audio": reference_audio, "reference_text": reference_text,
-                  "language": language, "seed": seed}
+                  "voice": voice, "language": language, "seed": seed}
         return submitted(adapter.client.submit("qwen-tts", params))
 
     @tool()
@@ -244,6 +249,27 @@ def build(adapter: Adapter | None = None) -> MCPServer:
         job_id; fetch with fetch_result."""
         params = {"texts": texts, "language": language, "reference_audio": reference_audio, "seed": seed}
         return submitted(adapter.client.submit("confucius-tts", params))
+
+    @tool()
+    def list_voices() -> list[dict]:
+        """Voices saved on the server for speak(voice=...): name, transcript of the recording, language and the
+        description it was designed from."""
+        return [v.model_dump(mode="json", exclude={"audio"}) for v in adapter.client.voices()]
+
+    @tool()
+    def save_voice(
+        name: Annotated[str, Field(description="1-40 letters, digits, spaces, - or _, e.g. 'Narrator'")],
+        audio: Annotated[str, Field(description=(
+            "Local path of the recording (3-20 s), e.g. a design_voice result speech_01_<seed>.wav"))],
+        text: Annotated[str, Field(description="Exact transcript of the recording (the .txt next to it)")],
+        language: Annotated[str, Field(description="Language of the recording: auto, de, en, ...")] = "auto",
+        description: Annotated[str, Field(description="How the voice was made, e.g. its voice_description")] = "",
+        replace: Annotated[bool, Field(description="Overwrite a saved voice of that name")] = False,
+    ) -> dict:
+        """Save a voice on the server so that speak(voice=name), the audio studio and the CLI can use it by name;
+        the usual way is design_voice, pick a variant, save it here."""
+        return adapter.client.save_voice(name, audio, text, language, description, replace).model_dump(
+            mode="json", exclude={"audio"})
 
     @tool()
     def generate_sound(
