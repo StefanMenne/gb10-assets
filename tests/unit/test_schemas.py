@@ -96,6 +96,7 @@ def test_speak_design_and_clone():
     clone = Speak(texts=["a", "b"], reference_audio="ref.wav", reference_text="hi", language="de")
     assert clone.input_files() == ["ref.wav"]
     assert REQUESTS["qwen-tts"] is Speak
+    assert Speak(texts=["x" * 100_000] * 2, voice_description="v")  # long texts are split by the worker
 
 
 @pytest.mark.parametrize("params", [
@@ -105,6 +106,8 @@ def test_speak_design_and_clone():
     {"texts": [], "voice_description": "v"},
     {"texts": [""], "voice_description": "v"},
     {"texts": ["x"] * 65, "voice_description": "v"},
+    {"texts": ["x" * 100_001], "voice_description": "v"},  # one text too long
+    {"texts": ["x" * 100_000] * 3, "voice_description": "v"},  # too much for one job
     {"texts": ["x"], "voice_description": "v", "language": "th"},  # not a Qwen3-TTS language
     {"texts": ["x"], "voice_description": "v", "language": "German"},
 ])

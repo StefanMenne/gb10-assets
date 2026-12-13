@@ -31,6 +31,12 @@ def submit(api, params, files=(), tool="qwen-image"):
     return api.post("/jobs", headers=AUTH, files=list(body.items()) + [("files", f) for f in files])
 
 
+def test_studio_pages_without_auth(api):
+    for page, title in (("/create", "image studio"), ("/video", "video studio"), ("/audio", "audio studio")):
+        r = api.get(page)
+        assert r.status_code == 200 and f"<title>gb10-assets {title}</title>" in r.text
+
+
 def test_health_without_auth(api):
     h = api.get("/health").json()
     assert h["api_version"] == API_VERSION and h["status"] == "ok"

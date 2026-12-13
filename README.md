@@ -187,6 +187,12 @@ keyframes to video, audio to video, motion from a control video (depth, edges, p
 It shows what fits the memory for a size and length before submitting, plays the results, and takes "Retake this"
 or the frame shown in the player ("Frame → keyframe", e.g. the last one to continue a clip) back into the form.
 
+**Audio studio:** `http://<gb10-host>:8750/audio` (also linked in the header) speaks a text with qwen-tts, typed
+or loaded from a text file (.txt, .md), in a voice designed from a description or cloned from a recording plus its
+transcript. Long texts, up to 100,000 characters (~2 h of speech), are split at sentence ends and joined into one
+WAV file; a designed voice stays the same over the whole text. "Use as voice" turns a short result into the
+recording for cloning, so one voice can read many texts.
+
 **Unload:** a button in the dashboard header stops the idle worker and frees its memory at once, for example
 when another program needs it before `WORKER_IDLE_S` runs out.
 
@@ -262,6 +268,7 @@ gb10-assets edit "make it look hand-painted" -i render.png --denoise 0.5 -o ~/gb
 gb10-assets edit "a small cactus in a clay pot" -i photo.png --mask mask.png --mask-grow 8 -o ~/gb10-images  # inpaint
 gb10-assets voice "warm female voice, about 40, calm, slow pace" "Hallo, schön dass du da bist." -l de -o ~/gb10-voices
 gb10-assets speak "Willkommen im Spiel!" "Bis bald." -r voice.wav -T voice.txt -l de -o ~/gb10-voices  # cloned voice
+gb10-assets speak -f kapitel1.txt -r voice.wav -T voice.txt -l de -o ~/gb10-voices  # long text file, one wav
 gb10-assets speak-multilingual "สวัสดีครับ ยินดีต้อนรับ" -r voice.wav -l th -o ~/gb10-voices      # German voice, Thai text
 gb10-assets sfx "a heavy wooden door creaks open, then slams shut" "rain on a tin roof" -d 5 -o ~/gb10-sfx
 gb10-assets video "a red fox trots through deep snow, the camera follows it, wind howls" -o ~/gb10-videos

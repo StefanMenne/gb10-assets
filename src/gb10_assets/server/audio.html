@@ -1,0 +1,508 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>gb10-assets audio studio</title>
+<style>
+:root {
+  --bg: #f6f7f9; --card: #ffffff; --border: #e3e6eb; --text: #1b1f24; --muted: #69727d; --grid: #eceef2;
+  --accent: #3b82f6; --accent-soft: rgba(59, 130, 246, .16); --worker: #7c3aed;
+  --ok: #16a34a; --warn: #d97706; --bad: #dc2626; --info: #2563eb;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1216; --card: #171b21; --border: #262c35; --text: #e6e9ee; --muted: #8b95a3; --grid: #222831;
+    --accent: #60a5fa; --accent-soft: rgba(96, 165, 250, .18); --worker: #a78bfa;
+    --ok: #4ade80; --warn: #fbbf24; --bad: #f87171; --info: #60a5fa;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 1400px; margin: 0 auto; padding: 16px; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; margin-bottom: 14px; }
+h1 { font-size: 20px; margin: 0; }
+h2 { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 8px; }
+a { color: var(--accent); }
+header a { font-size: 13px; }
+header a.first { margin-left: auto; }
+.muted { color: var(--muted); } .small { font-size: 12px; }
+.layout { display: grid; grid-template-columns: 440px minmax(0, 1fr); gap: 14px; align-items: start; }
+@media (max-width: 880px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+.card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; min-width: 0; }
+form.card { position: sticky; top: 16px; display: grid; gap: 12px; max-height: calc(100vh - 32px); overflow-y: auto; }
+@media (max-width: 880px) { form.card { position: static; max-height: none; } }
+label.f, .f { display: grid; gap: 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
+textarea, input, select { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; font: inherit; font-size: 14px; font-weight: 400; }
+textarea { min-height: 80px; resize: vertical; }
+#text { min-height: 220px; }
+textarea:focus, input:focus, select:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pair.three { grid-template-columns: 1.4fr 1fr 1fr; }
+.tabs { display: grid; grid-template-columns: repeat(2, 1fr); background: var(--grid); border-radius: 8px; padding: 3px; }
+.tabs button { border: 0; background: none; color: var(--muted); padding: 6px 2px; border-radius: 6px; font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.tabs button[aria-selected=true] { background: var(--card); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+.hint { font-size: 12px; color: var(--muted); font-weight: 400; }
+.hint.bad { color: var(--bad); }
+.drop { border: 1.5px dashed var(--border); border-radius: 8px; padding: 10px; text-align: center; color: var(--muted); font-size: 13px; font-weight: 400; cursor: pointer; }
+.drop.over { border-color: var(--accent); background: var(--accent-soft); }
+.textfile { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 400; color: var(--text); }
+.textfile .name { flex: 1; word-break: break-all; }
+.media { position: relative; display: grid; gap: 6px; font-weight: 400; color: var(--text); }
+.media audio { width: 100%; }
+.media .name { font-size: 12px; color: var(--muted); padding-right: 26px; word-break: break-all; }
+.media button.x { position: absolute; top: 0; right: 0; width: 20px; height: 20px; border-radius: 50%; border: 0; background: rgba(0,0,0,.6); color: #fff; font-size: 13px; line-height: 20px; padding: 0; cursor: pointer; }
+.btn { border: 1px solid var(--border); background: var(--card); color: var(--text); border-radius: 6px; padding: 5px 10px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
+.btn:hover { background: var(--grid); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; padding: 8px 12px; font-size: 14px; justify-content: center; }
+.btn.primary:hover { filter: brightness(1.08); }
+.btn:disabled { opacity: .5; cursor: default; filter: none; }
+.btn.small { padding: 2px 8px; font-size: 12px; }
+#status { display: none; align-items: center; gap: 10px; font-size: 13px; }
+#status.on { display: flex; }
+#status .spin { width: 14px; height: 14px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin .9s linear infinite; flex: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+#status .btn { margin-left: auto; }
+#error { display: none; font-size: 13px; color: var(--bad); white-space: pre-wrap; word-break: break-word; }
+#error.on { display: block; }
+#results-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+#results-head h2 { margin: 0; }
+#results-head .btn { margin-left: auto; }
+#results { display: grid; gap: 12px; }
+.res { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; display: grid; gap: 6px; }
+.res audio { width: 100%; }
+.res .meta { font-size: 12px; color: var(--muted); }
+.res .meta b { color: var(--text); font-weight: 600; }
+.res .text { font-size: 13px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; }
+.res .voice { font-size: 12px; color: var(--muted); font-style: italic; }
+.res .actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.empty { color: var(--muted); padding: 40px 0; text-align: center; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Audio studio</h1>
+    <span class="muted small">gb10-assets · Qwen3-TTS, speech from text</span>
+    <a href="create" class="first">Image studio</a>
+    <a href="video">Video studio</a>
+    <a href="dashboard">← Dashboard</a>
+  </header>
+
+  <div class="layout">
+    <form class="card" id="form" autocomplete="off">
+      <div class="tabs" role="tablist">
+        <button type="button" role="tab" id="tab-design" aria-selected="true">Design a voice</button>
+        <button type="button" role="tab" id="tab-clone" aria-selected="false">Clone a voice</button>
+      </div>
+      <div class="hint" id="mode-hint"></div>
+
+      <div class="f">
+        <span>Text</span>
+        <div class="drop" id="text-drop" tabindex="0">Drop a text file here or click to choose (.txt, .md)</div>
+        <div class="textfile" id="text-file-row" hidden><span>File:</span><span class="name" id="text-file-name"></span>
+          <button type="button" class="btn small" id="text-file-remove" title="Forget the file name (the text stays)">×</button></div>
+        <input type="file" id="text-file" accept=".txt,.md,.text,text/plain,text/markdown" hidden>
+        <textarea id="text" required placeholder="What the voice says. Long texts (a chapter, a whole file) are split at sentence ends and joined into one audio file; a blank line makes a longer pause."></textarea>
+        <div class="hint" id="text-info"></div>
+      </div>
+
+      <label class="f" id="design-box">Voice description
+        <textarea id="voice" maxlength="2000" placeholder="warm female narrator, about 45, low pitch, calm and friendly, clear articulation, moderate pace"></textarea>
+      </label>
+
+      <div class="f" id="clone-box">
+        <span>Voice recording (3–20 s)</span>
+        <div class="drop" id="ref-drop" tabindex="0">Drop a recording here (and its .txt transcript) or click to choose</div>
+        <div class="media" id="ref-media" hidden>
+          <audio id="ref-preview" controls preload="metadata"></audio>
+          <div class="name" id="ref-name"></div><button type="button" class="x" id="ref-remove" title="Remove" aria-label="Remove recording">×</button>
+        </div>
+        <input type="file" id="ref-file" accept="audio/*,.txt" multiple hidden>
+        <div class="hint" id="ref-info"></div>
+        <label class="f">Transcript of the recording (recommended)
+          <textarea id="ref-text" maxlength="2000" placeholder="Exactly what is said in the recording"></textarea>
+        </label>
+        <div class="hint">The transcript must match the recording word for word: a wrong one makes the model babble. Without it the voice is less similar.</div>
+      </div>
+
+      <div class="pair three">
+        <label class="f">Language
+          <select id="language">
+            <option value="auto">Auto</option><option value="de">German</option><option value="en">English</option>
+            <option value="es">Spanish</option><option value="fr">French</option><option value="it">Italian</option>
+            <option value="ja">Japanese</option><option value="ko">Korean</option><option value="pt">Portuguese</option>
+            <option value="ru">Russian</option><option value="zh">Chinese</option>
+          </select>
+        </label>
+        <label class="f">Variants <input type="number" id="count" min="1" max="16" value="1"></label>
+        <label class="f">Seed <input type="number" id="seed" min="0" max="4294967295" placeholder="random"></label>
+      </div>
+
+      <button type="submit" class="btn primary" id="submit">Speak</button>
+      <div id="status"><div class="spin"></div><span id="status-text"></span><button type="button" class="btn" id="cancel">Cancel</button></div>
+      <div id="error"></div>
+    </form>
+
+    <section>
+      <div id="results-head"><h2>Results</h2><span class="small muted" id="results-note"></span>
+        <button type="button" class="btn" id="clear" hidden>Clear</button></div>
+      <div id="results"></div>
+    </section>
+  </div>
+</main>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const TOOL = "qwen-tts";
+const MODES = {
+  design: {hint: "A new voice from a description. For a long text the first sentences are spoken in the designed voice and the rest clone it, so the voice stays the same. To use one voice for many texts: design it with a short line (5–15 s), then \"Use as voice\" on the result you like."},
+  clone: {hint: "The voice of a recording speaks the text. Best with 5–15 s of clean speech and its exact transcript; a result of \"Design a voice\" works directly (Use as voice)."},
+};
+// as tools/qwen-tts/run.py and QWEN_TEXT_CHARS in gb10_assets/shared/schemas.py
+const CHUNK_CHARS = 350, MAX_TEXT = 100000;
+// measured on GB10 (German): ~16 characters per second of speech, 3.5-6x real time, chunks ~2/3 of CHUNK_CHARS
+const CHARS_PER_S = 16, SPEED = 4, CHUNK_FILL = 0.65;
+const SETTINGS_KEY = "gb10-assets-audio", TOKEN_KEY = "gb10-assets-token";
+
+let mode = "design", ref = null, textFile = "", results = [], job = null, seq = 0;
+
+// ------------------------------------------------------------------------------------------- storage
+function load(key, fallback) { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } }
+function save(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} }
+function storedToken() { try { return localStorage.getItem(TOKEN_KEY) || ""; } catch { return ""; } }
+function storeToken(t) { try { t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY); } catch {} }
+
+// a request with the token (GB10_ASSETS_TOKEN); asks for it on 401, the browser keeps it (shared with the dashboard)
+async function api(method, path, {body, blob, step} = {}) {
+  for (let wrong = false, tries = 0; ;) {
+    const token = storedToken();
+    const headers = token ? {Authorization: `Bearer ${token}`} : {};
+    let r;
+    try {
+      r = await fetch(path, {method, headers, body, cache: "no-store"});
+    } catch (err) {
+      // no answer from the server (network, standby, server restart); reading is safe to repeat, for ~2 min
+      if (method === "GET" && ++tries <= 40) { await sleep(tries === 1 ? 0 : 3000); continue; }
+      throw new Error(`${step || method + " " + path}: no answer from the server (${err.message}). `
+        + "Check that the GB10 is reachable, e.g. the dashboard; a job that was already submitted keeps running there.");
+    }
+    if (r.status === 401) {
+      const t = prompt((wrong || token ? "Wrong token. " : "") + "Token (GB10_ASSETS_TOKEN in the server's .env):");
+      if (!t) throw new Error("no token given");
+      storeToken(t.trim()); wrong = true; continue;
+    }
+    if (!r.ok) throw new Error(await errorText(r));
+    return r.status === 204 ? null : blob ? r.blob() : r.json();
+  }
+}
+async function errorText(r) {
+  const text = await r.text();
+  try {
+    const d = JSON.parse(text).detail;
+    if (Array.isArray(d)) return d.map(e => `${(e.loc || []).filter(x => x !== "body").join(".")}: ${e.msg}`).join("\n");
+    if (d) return String(d);
+  } catch {}
+  return `${r.status} ${text}`;
+}
+
+// ------------------------------------------------------------------------------------------- form
+function setMode(m) {
+  mode = m;
+  for (const k of Object.keys(MODES)) $(`tab-${k}`).setAttribute("aria-selected", k === m);
+  $("mode-hint").textContent = MODES[m].hint;
+  $("design-box").hidden = m !== "design";
+  $("clone-box").hidden = m !== "clone";
+}
+const dur = s => s < 60 ? `${Math.round(s)} s` : s < 3600 ? `${Math.floor(s / 60)} min ${Math.round(s % 60)} s`
+  : `${Math.floor(s / 3600)} h ${Math.round(s % 3600 / 60)} min`;
+const fmt = n => n.toLocaleString("en-US");
+function renderTextInfo() {
+  const n = $("text").value.trim().length, el = $("text-info");
+  el.classList.toggle("bad", n > MAX_TEXT);
+  if (!n) { el.textContent = ""; return; }
+  if (n > MAX_TEXT) { el.textContent = `${fmt(n)} characters, more than the ${fmt(MAX_TEXT)} of one job: split the file.`; return; }
+  const speech = n / CHARS_PER_S, chunks = Math.max(1, Math.ceil(n / (CHUNK_CHARS * CHUNK_FILL)));
+  el.textContent = `${fmt(n)} characters · ~${dur(speech)} of speech`
+    + (n > CHUNK_CHARS ? ` · ~${chunks} chunks · ~${dur(speech / SPEED + 5)} per variant` : "");
+}
+function saveSettings() {
+  const text = $("text").value;
+  save(SETTINGS_KEY, {mode, text: text.length <= 20000 ? text : "", textFile: text.length <= 20000 ? textFile : "",
+                      voice: $("voice").value, refText: $("ref-text").value, language: $("language").value,
+                      count: $("count").value});
+}
+
+// ------------------------------------------------------------------------------------------- inputs
+function drop(el, fileInput, onFiles) {
+  el.onclick = () => fileInput.click();
+  el.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileInput.click(); } };
+  fileInput.onchange = e => { onFiles([...e.target.files]); e.target.value = ""; };
+  for (const ev of ["dragenter", "dragover"]) el.addEventListener(ev, e => { e.preventDefault(); el.classList.add("over"); });
+  for (const ev of ["dragleave", "drop"]) el.addEventListener(ev, () => el.classList.remove("over"));
+  el.addEventListener("drop", e => { e.preventDefault(); onFiles([...e.dataTransfer.files]); });
+}
+const isText = f => /^text\//.test(f.type) || /\.(txt|md|text)$/i.test(f.name);
+const isAudio = f => /^(audio|video)\//.test(f.type) || /\.(wav|mp3|flac|ogg|m4a|aac|opus)$/i.test(f.name);
+// UTF-8, or Windows-1252 for older files that are not valid UTF-8
+async function readText(f) {
+  const buf = await f.arrayBuffer();
+  try { return new TextDecoder("utf-8", {fatal: true}).decode(buf).replace(/^﻿/, ""); }
+  catch { return new TextDecoder("windows-1252").decode(buf); }
+}
+
+function setTextFile(name) {
+  textFile = name;
+  $("text-file-row").hidden = !name;
+  $("text-file-name").textContent = name;
+}
+drop($("text-drop"), $("text-file"), async files => {
+  const f = files[0];
+  if (!f) return;
+  if (!isText(f)) return showError(`${f.name} is not a text file (.txt or .md).`);
+  showError("");
+  try {
+    $("text").value = (await readText(f)).trim();
+    setTextFile(f.name);
+    renderTextInfo(); saveSettings();
+  } catch (err) { showError(`Could not read ${f.name}: ${err.message}`); }
+});
+$("text-file-remove").onclick = () => { setTextFile(""); saveSettings(); };
+
+const EXT = {"audio/mpeg": "mp3", "audio/wav": "wav", "audio/x-wav": "wav", "audio/wave": "wav", "audio/ogg": "ogg",
+  "audio/flac": "flac", "audio/x-flac": "flac", "audio/mp4": "m4a", "audio/x-m4a": "m4a", "audio/aac": "aac"};
+function setRef(blob, label) {
+  if (ref && !results.some(r => r.url === ref.url)) URL.revokeObjectURL(ref.url);
+  ref = null;
+  if (blob) {
+    const ext = EXT[blob.type] || (label.match(/\.(\w{2,4})$/) || [])[1]?.toLowerCase() || "wav";
+    ref = {blob, name: `voice_${++seq}.${ext}`, label, url: blob._url || URL.createObjectURL(blob)};
+  }
+  $("ref-media").hidden = !ref; $("ref-drop").hidden = !!ref;
+  $("ref-preview").src = ref ? ref.url : "";
+  $("ref-name").textContent = ref ? ref.label : "";
+  $("ref-info").textContent = "";
+}
+drop($("ref-drop"), $("ref-file"), async files => {
+  showError("");
+  const audio = files.find(isAudio), txt = files.find(isText);
+  if (!audio && !txt) return showError("Drop an audio recording (and optionally its .txt transcript).");
+  try {
+    if (audio) {
+      // read at once: a File is only a reference, and the upload fails if the file changes or moves
+      setRef(new Blob([await audio.arrayBuffer()], {type: audio.type}), audio.name);
+      if (!txt) $("ref-text").value = "";
+    }
+    if (txt) { $("ref-text").value = (await readText(txt)).trim(); saveSettings(); }
+  } catch (err) { showError(`Could not read the file: ${err.message}`); }
+});
+$("ref-remove").onclick = () => setRef(null);
+$("ref-preview").onloadedmetadata = () => {
+  const d = $("ref-preview").duration, el = $("ref-info");
+  if (!isFinite(d)) return;
+  const off = d < 2.5 || d > 20;
+  el.textContent = `${d.toFixed(1)} s` + (off ? (d < 2.5 ? ": too short, use 3–20 s" : ": long, 5–15 s works best (cut it, or the transcript gets hard to match)") : "");
+  el.classList.toggle("bad", off);
+};
+
+// ------------------------------------------------------------------------------------------- job
+function showError(msg) { $("error").textContent = msg || ""; $("error").classList.toggle("on", !!msg); }
+function setStatus(text) {
+  $("status").classList.toggle("on", text != null);
+  $("status-text").textContent = text || "";
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+function request() {
+  const text = $("text").value.trim();
+  if (!text) throw new Error("Enter a text or load a text file.");
+  if (text.length > MAX_TEXT) throw new Error(`At most ${fmt(MAX_TEXT)} characters per job: split the text.`);
+  const count = Number($("count").value) || 1;
+  if (count < 1 || count > 16) throw new Error("Variants: 1 to 16.");
+  const params = {texts: [text], language: $("language").value, count};
+  if ($("seed").value !== "") params.seed = Number($("seed").value);
+  const files = [];
+  if (mode === "design") {
+    const voice = $("voice").value.trim();
+    if (!voice) throw new Error("Describe the voice.");
+    params.voice_description = voice;
+  } else {
+    if (!ref) throw new Error("Add a recording of the voice.");
+    params.reference_audio = ref.name;
+    const refText = $("ref-text").value.trim();
+    if (refText) params.reference_text = refText;
+    files.push(ref);
+  }
+  return {params, files};
+}
+
+$("form").onsubmit = async e => {
+  e.preventDefault();
+  if (job) return;
+  showError("");
+  let req;
+  try { req = request(); } catch (err) { return showError(err.message); }
+  const body = new FormData();
+  body.append("request", JSON.stringify({tool: TOOL, params: req.params}));
+  for (const f of req.files) body.append("files", f.blob, f.name);
+  saveSettings();
+
+  const snapshot = {mode, text: req.params.texts[0], textFile, voice: req.params.voice_description || "",
+                    refLabel: ref?.label || "", language: req.params.language};
+  $("submit").disabled = true;
+  setStatus("Uploading…");
+  try {
+    const info = await api("POST", "jobs", {body, step: "Submitting the job"});
+    job = {id: info.id, started: Date.now(), count: req.params.count};
+    $("submit").textContent = "Running…";
+    await follow(job, snapshot);
+  } catch (err) {
+    showError(job?.cancelled ? "Cancelled." : err.message);
+  } finally {
+    job = null;
+    setStatus(null);
+    $("submit").disabled = false;
+    $("submit").textContent = "Speak";
+  }
+};
+
+async function follow(j, snapshot) {
+  for (;;) {
+    const info = await api("GET", `jobs/${j.id}`, {step: "Checking the job"});
+    if (j.cancelled) throw new Error("Cancelled.");
+    const t = (Date.now() - j.started) / 1000;
+    if (info.state === "queued") {
+      setStatus(info.queue_position ? `Waiting: ${info.queue_position} job${info.queue_position > 1 ? "s" : ""} ahead · ${dur(t)}` : `Starting… · ${dur(t)}`);
+    } else if (info.state === "running") {
+      setStatus(`${await workerPhase(info, j)} · ${dur(t)}`);
+    } else if (info.state === "done") {
+      setStatus("Downloading results…");
+      const added = [];
+      for (const name of info.outputs.filter(n => n.endsWith(".wav"))) {
+        const blob = await api("GET", `jobs/${j.id}/files/${encodeURIComponent(name)}`, {blob: true, step: `Downloading ${name}`});
+        const seed = (name.match(/_(\d+)\.wav$/) || [])[1];
+        added.push({name, blob, url: URL.createObjectURL(blob), seed, ...snapshot, seconds: t});
+      }
+      api("DELETE", `jobs/${j.id}`).catch(() => {});  // results are in this tab now
+      results.unshift(...added);
+      renderResults();
+      return;
+    } else {
+      api("DELETE", `jobs/${j.id}`).catch(() => {});
+      throw new Error(info.state === "cancelled" ? "Cancelled." : `Failed: ${info.error || "unknown error"}`
+        + (info.log_tail?.length ? "\n\n" + info.log_tail.slice(-6).join("\n") : ""));
+    }
+    await sleep(2000);
+  }
+}
+
+// running: loading the model or speaking (from the dashboard data, no token needed), which variant, which chunk
+async function workerPhase(info, j) {
+  try {
+    const r = await fetch(`dashboard/data?since=${Date.now() / 1000}`, {cache: "no-store"});
+    const w = (await r.json()).now.worker;
+    if (w && w.loaded == null) return "Loading the speech model";
+  } catch {}
+  const log = info.log_tail || [];
+  const done = log.filter(l => /speech_\d+_\d+\.wav: [\d.]+s audio/.test(l)).length;
+  const variant = j.count > 1 ? `Variant ${Math.min(done + 1, j.count)} of ${j.count}` : "Speaking";
+  let total = null, chunk = 0;
+  for (const l of log) {
+    const m = l.match(/in (\d+) chunks/), c = l.match(/chunk (\d+)\/(\d+)/), f = l.match(/\.wav: [\d.]+s audio/);
+    if (m) total = Number(m[1]);
+    if (c) { chunk = Number(c[1]); total = Number(c[2]); }
+    if (f) chunk = 0;
+  }
+  return total ? `${variant} · ${chunk ? `${chunk} of ${total} chunks done` : `${total} chunks`}` : variant;
+}
+
+$("cancel").onclick = async () => {
+  if (!job) return;
+  job.cancelled = true;
+  try { await api("DELETE", `jobs/${job.id}`); } catch (err) { showError(err.message); }
+};
+
+// ------------------------------------------------------------------------------------------- results
+const LANG = Object.fromEntries([...$("language").options].map(o => [o.value, o.textContent]));
+function renderResults() {
+  $("clear").hidden = !results.length;
+  $("results-note").textContent = results.length ? `${results.length} file${results.length > 1 ? "s" : ""}, kept in this tab only` : "";
+  if (!results.length) {
+    $("results").innerHTML = `<div class="empty">Your audio files appear here. They stay in this tab only, download the ones you want to keep.<br>Speech takes about a quarter of its length to generate, plus a few seconds to load the model.</div>`;
+    return;
+  }
+  $("results").innerHTML = results.map((r, i) => `<div class="res">
+    <audio src="${r.url}" controls preload="metadata" data-i="${i}"></audio>
+    <div class="meta"><b>${r.mode === "design" ? "Designed voice" : "Cloned voice"}</b>${r.seed ? ` · seed ${r.seed}` : ""} · ${esc(LANG[r.language] || r.language)}<span data-info="${i}"></span> · made in ${dur(r.seconds)}${r.textFile ? ` · ${esc(r.textFile)}` : ""}</div>
+    <div class="text" title="${esc(r.text.slice(0, 1000))}">${esc(r.text.slice(0, 600))}</div>
+    <div class="voice">${r.mode === "design" ? esc(r.voice) : `voice of ${esc(r.refLabel)}`}</div>
+    <div class="actions">
+      <a class="btn" href="${r.url}" download="${esc(fileName(r))}">Download</a>
+      ${r.text.length <= CHUNK_CHARS ? `<button type="button" class="btn" data-act="voice" data-i="${i}" title="This file and its text as the voice recording of Clone a voice">Use as voice</button>` : ""}
+      ${r.seed ? `<button type="button" class="btn" data-act="reuse" data-i="${i}" title="Text, voice, language and seed of this file back into the form">Reuse</button>` : ""}
+    </div></div>`).join("");
+  for (const a of $("results").querySelectorAll("audio")) {
+    a.onloadedmetadata = () => {
+      results[a.dataset.i].length = a.duration;
+      $("results").querySelector(`[data-info="${a.dataset.i}"]`).textContent = ` · ${dur(a.duration)}`;
+    };
+  }
+}
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"})[c]); }
+function fileName(r) {
+  const base = r.textFile ? r.textFile.replace(/\.\w+$/, "")
+    : r.text.toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/ß/g, "ss")
+        .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "speech";
+  return `${base}${r.seed ? "-" + r.seed : ""}.wav`;
+}
+$("results").onclick = e => {
+  const i = e.target.dataset.i, r = results[i];
+  if (!r || !e.target.dataset.act) return;
+  showError("");
+  if (e.target.dataset.act === "voice") {
+    setMode("clone");
+    r.blob._url = r.url;  // the result keeps its object URL
+    setRef(r.blob, fileName(r));
+    $("ref-text").value = r.text;
+  } else if (e.target.dataset.act === "reuse") {
+    setMode(r.mode);
+    $("text").value = r.text; setTextFile(r.textFile);
+    if (r.mode === "design") $("voice").value = r.voice;
+    $("language").value = r.language;
+    $("seed").value = r.seed;
+    $("count").value = 1;
+    renderTextInfo();
+  }
+  saveSettings();
+  window.scrollTo({top: 0, behavior: "smooth"});
+};
+$("clear").onclick = () => {
+  if (!confirm("Remove all results from this page? Download the ones you want to keep first.")) return;
+  results.forEach(r => { if (r.url !== ref?.url) URL.revokeObjectURL(r.url); });
+  results = [];
+  renderResults();
+};
+window.addEventListener("beforeunload", e => { if (results.length || job) e.preventDefault(); });
+
+// ------------------------------------------------------------------------------------------- start
+for (const k of Object.keys(MODES)) $(`tab-${k}`).onclick = () => { setMode(k); saveSettings(); };
+$("text").addEventListener("input", renderTextInfo);
+for (const id of ["text", "voice", "ref-text", "language", "count"]) $(id).addEventListener("change", saveSettings);
+for (const id of ["text", "voice", "ref-text"])
+  $(id).addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) $("form").requestSubmit(); });
+
+const saved = load(SETTINGS_KEY, {});
+$("text").value = saved.text || "";
+setTextFile(saved.textFile || "");
+$("voice").value = saved.voice || "";
+$("ref-text").value = saved.refText || "";
+if (saved.language) $("language").value = saved.language;
+$("count").value = saved.count || 1;
+setMode(MODES[saved.mode] ? saved.mode : "design");
+renderTextInfo();
+renderResults();
+</script>
+</body>
+</html>

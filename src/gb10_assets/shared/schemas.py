@@ -120,6 +120,13 @@ QwenLanguage = Literal["auto", "de", "en", "es", "fr", "it", "ja", "ko", "pt", "
 ConfuciusLanguage = Literal["de", "en", "es", "fr", "id", "it", "ja", "ko", "ms", "pt", "ru", "th", "vi", "zh"]
 Texts = Annotated[list[Annotated[str, Field(min_length=1, max_length=2000)]], Field(
     min_length=1, max_length=64, description="One output file per text; the model is loaded once for all of them")]
+# qwen-tts splits long texts at sentence ends and joins the chunks into one file (tools/qwen-tts/run.py);
+# ~100,000 characters are ~2 h of speech and take ~20-30 min on GB10
+QWEN_TEXT_CHARS = 100_000
+QwenTexts = Annotated[list[Annotated[str, Field(min_length=1, max_length=QWEN_TEXT_CHARS)]], Field(
+    min_length=1, max_length=64, description=(
+        "One output file per text; the model is loaded once for all of them. A long text (a chapter, a whole "
+        "text file) is split at sentence ends, spoken in chunks and joined into one file"))]
 SpeechCount = Annotated[int, Field(ge=1, le=16, description="Variants per text (seeds seed..seed+count-1)")]
 
 
@@ -130,13 +137,14 @@ class Speak(JobRequest):
     tool: ClassVar[str] = "qwen-tts"
     input_fields: ClassVar[tuple[str, ...]] = ("reference_audio",)
 
-    texts: Texts
+    texts: QwenTexts
     language: QwenLanguage = "auto"
     voice_description: str | None = Field(None, min_length=1, max_length=2000, description=(
         "VoiceDesign: natural-language description of the voice (gender, age, pitch, timbre, emotion, pace)"))
     reference_audio: FileName | None = Field(None, description="Voice cloning: recording of the voice, 3-20 s")
     reference_text: str | None = Field(None, min_length=1, max_length=2000, description=(
-        "Transcript of reference_audio; without it only the speaker embedding is used (lower similarity)"))
+        "Exact transcript of reference_audio; without it only the speaker embedding is used (lower similarity). "
+        "A transcript that does not match the recording makes the model babble"))
     seed: Seed | None = None
     count: SpeechCount = 1
 
@@ -146,6 +154,8 @@ class Speak(JobRequest):
             raise ValueError("give either voice_description or reference_audio")
         if self.reference_text is not None and self.reference_audio is None:
             raise ValueError("reference_text needs reference_audio")
+        if sum(map(len, self.texts)) > 2 * QWEN_TEXT_CHARS:
+            raise ValueError(f"at most {2 * QWEN_TEXT_CHARS} characters of text per job, split it into several jobs")
         return self
 
 

@@ -8,6 +8,7 @@
                      [--denoise 0.5] [--mask m.png] [--no-lightning] [--steps N] [--cfg 4]
     gb10-assets voice "description" "text" -o DIR [-l de] [-n 4] [--seed 1]
     gb10-assets speak "text" ["text" ...] -r ref.wav [-t "transcript" | -T ref.txt] -o DIR [-l de]
+    gb10-assets speak -f chapter1.txt [-f chapter2.txt] -r ref.wav -T ref.txt -o DIR    # long texts: one wav per file
     gb10-assets speak-multilingual "text" ["text" ...] -r ref.wav -l th -o DIR
     gb10-assets sfx "prompt" ["prompt" ...] -o DIR [-d 10] [-n 2] [--seed 1] [--no-normalize]
     gb10-assets video "prompt" -o DIR [-i first.png [-i last.png]] [-d 5] [-W 1536 -H 1024] [--fps 24] [-n 2] [--frames]
@@ -116,7 +117,9 @@ def main(argv: list[str] | None = None) -> None:
     vo.add_argument("--seed", type=int)
 
     sp = sub.add_parser("speak", parents=[gen], help="speak with a cloned voice (Qwen3-TTS Base)")
-    sp.add_argument("texts", nargs="+")
+    sp.add_argument("texts", nargs="*")
+    sp.add_argument("-f", "--file", action="append", default=[],
+                    help="text file to speak (repeatable); long texts are split at sentence ends, one wav per file")
     sp.add_argument("-r", "--ref", required=True, help="reference recording of the voice")
     ref_text = sp.add_mutually_exclusive_group()
     ref_text.add_argument("-t", "--ref-text", help="transcript of the reference")
@@ -273,7 +276,10 @@ def main(argv: list[str] | None = None) -> None:
                                               "language": a.language, "count": a.count, "seed": a.seed})
         elif a.cmd == "speak":
             ref_text = Path(a.ref_text_file).read_text().strip() if a.ref_text_file else a.ref_text
-            _submit_and_fetch(a, "qwen-tts", {"texts": a.texts, "reference_audio": a.ref, "reference_text": ref_text,
+            texts = a.texts + [Path(f).read_text(encoding="utf-8").strip() for f in a.file]
+            if not texts:
+                raise SystemExit("speak: give texts or text files (-f)")
+            _submit_and_fetch(a, "qwen-tts", {"texts": texts, "reference_audio": a.ref, "reference_text": ref_text,
                                               "language": a.language, "seed": a.seed})
         elif a.cmd == "speak-multilingual":
             _submit_and_fetch(a, "confucius-tts", {"texts": a.texts, "reference_audio": a.ref,

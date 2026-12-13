@@ -213,10 +213,13 @@ def build(adapter: Adapter | None = None) -> MCPServer:
 
     @tool()
     def speak(
-        texts: Annotated[list[str], Field(description="Texts to speak, one wav per text (max 64)")],
+        texts: Annotated[list[str], Field(description=(
+            "Texts to speak, one wav per text (max 64); a text may be long (up to 100,000 characters, e.g. a "
+            "whole chapter): it is split at sentence ends and joined into one wav, a blank line = longer pause"))],
         reference_audio: Annotated[str, Field(description="Local path of a recording of the voice (3-20 s)")],
         reference_text: Annotated[str | None, Field(description=(
-            "Exact transcript of reference_audio; strongly recommended, without it the voice is less similar"))] = None,
+            "Exact transcript of reference_audio; strongly recommended, without it the voice is less similar. "
+            "A transcript that does not match the recording makes the model babble"))] = None,
         language: Annotated[str, Field(description="auto, de, en, es, fr, it, ja, ko, pt, ru or zh")] = "auto",
         seed: Annotated[int | None, Field(description="Seed for reproducible results")] = None,
     ) -> dict:
