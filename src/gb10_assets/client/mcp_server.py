@@ -65,8 +65,7 @@ Own code: bpy, bmesh, mathutils, numpy, scipy, trimesh, PIL and the bundled modu
 available; Blender starts from an empty scene. Imported objects can carry a transform (a glTF import often
 leaves a rotation on the object): measure in world space (obj.matrix_world @ v.co) or apply the transforms
 first. A failed job reports its error and the end of its log in the fetch_result error. Cycles runs on
-the GPU automatically, do not set up devices; with denoising 64-96 samples are usually enough. The server may
-disable own code (BLENDER_CODE=0, 403).
+the GPU automatically, do not set up devices. The server may disable own code (BLENDER_CODE=0, 403).
 Returns a job_id; fetch with fetch_result."""
 
 

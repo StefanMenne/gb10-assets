@@ -47,8 +47,6 @@ decimation, UV or material fixes, procedural models, renders with a custom camer
   bundled scripts)
 - `print()` what you need to know (sizes, counts, bounding boxes); it comes back in `log`
 - Cycles and EEVEE run on the GPU automatically; do not set up devices
-- Cycles time grows with the samples: with denoising, start light and texture baking at 64-96 samples and
-  raise them only when the result shows noise or blotches
 - conventions: Blender Z up, front = -Y; glTF Y up, front = +Z
 
 Start with a small measuring script before a large change: one cheap job that prints the bounding box, the
