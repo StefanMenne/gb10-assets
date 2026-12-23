@@ -64,9 +64,9 @@ rig_hop needs no landmarks and works for any shape. talk_video needs the --save-
 Own code: bpy, bmesh, mathutils, numpy, scipy, trimesh, PIL and the bundled modules (import texlib) are
 available; Blender starts from an empty scene. Imported objects can carry a transform (a glTF import often
 leaves a rotation on the object): measure in world space (obj.matrix_world @ v.co) or apply the transforms
-first. A failed job reports its error and the end of its log in the fetch_result error. For Cycles on the GPU set
-bpy.context.preferences.addons["cycles"].preferences.compute_device_type = "CUDA", call get_devices(), enable
-the devices and set scene.cycles.device = "GPU". The server may disable own code (BLENDER_CODE=0, 403).
+first. A failed job reports its error and the end of its log in the fetch_result error. Cycles runs on
+the GPU automatically, do not set up devices; with denoising 64-96 samples are usually enough. The server may
+disable own code (BLENDER_CODE=0, 403).
 Returns a job_id; fetch with fetch_result."""
 
 

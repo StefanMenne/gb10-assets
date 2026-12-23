@@ -12,13 +12,18 @@ from gb10_assets.server.config import REPO_ROOT
 @pytest.fixture
 def worker(monkeypatch):
     resets = []
-    bpy = SimpleNamespace(ops=SimpleNamespace(wm=SimpleNamespace(
-        read_factory_settings=lambda use_empty: resets.append(use_empty))))
+    overrides = []
+    monkeypatch.setitem(sys.modules, "_cycles", SimpleNamespace(
+        set_device_override=lambda device: overrides.append(device) or True))
+    bpy = SimpleNamespace(
+        data=SimpleNamespace(scenes=[SimpleNamespace(cycles=SimpleNamespace(denoising_use_gpu=False))]),
+        ops=SimpleNamespace(wm=SimpleNamespace(
+            read_factory_settings=lambda use_empty: resets.append(use_empty))))
     monkeypatch.setitem(sys.modules, "bpy", bpy)
     spec = importlib.util.spec_from_file_location("blender_run", REPO_ROOT / "tools" / "blender" / "run.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    module.resets = resets
+    module.resets, module.overrides = resets, overrides
     return module
 
 
@@ -44,6 +49,12 @@ def test_code_reads_inputs_and_returns_new_files(worker, job_dir):
     assert not (job_dir / "out" / "fox.txt").exists()          # the input link is gone again
     assert (job_dir / "in" / "fox.txt").read_text() == "fox"
     assert (sys.argv, os.getcwd(), worker.resets) == (argv, cwd, [True])
+
+
+def test_cycles_runs_on_the_gpu_alone(worker, job_dir):
+    run(worker, job_dir, code="open('x.txt', 'w').write('x')")
+    assert worker.overrides == ["CUDA"]
+    assert sys.modules["bpy"].data.scenes[0].cycles.denoising_use_gpu
 
 
 def test_bundled_script_by_name(worker, job_dir, tmp_path, monkeypatch):

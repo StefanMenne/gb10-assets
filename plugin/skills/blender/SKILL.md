@@ -46,9 +46,9 @@ decimation, UV or material fixes, procedural models, renders with a custom camer
 - available: bpy, bmesh, mathutils, numpy, scipy, trimesh, PIL and `import texlib` (texture helpers of the
   bundled scripts)
 - `print()` what you need to know (sizes, counts, bounding boxes); it comes back in `log`
-- Cycles on the GPU: `prefs = bpy.context.preferences.addons["cycles"].preferences`,
-  `prefs.compute_device_type = "CUDA"`, `prefs.get_devices()`, enable all `prefs.devices`, then
-  `scene.cycles.device = "GPU"`; EEVEE needs nothing
+- Cycles and EEVEE run on the GPU automatically; do not set up devices
+- Cycles time grows with the samples: with denoising, start light and texture baking at 64-96 samples and
+  raise them only when the result shows noise or blotches
 - conventions: Blender Z up, front = -Y; glTF Y up, front = +Z
 
 Start with a small measuring script before a large change: one cheap job that prints the bounding box, the
